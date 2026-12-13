@@ -394,7 +394,7 @@ public class MainActivity extends Activity {
                 bubble.addView(messageText);
 
                 java.text.SimpleDateFormat timeFormat = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault());
-                String receiptKey = "receipt_" + normalizeConversationAddress(sender) + "_" + timestamp + "_" + Integer.toHexString((content == null ? "" : content).hashCode());
+                String receiptKey = "receipt_" + normalizeConversationAddress(sender) + "_" + Integer.toHexString((content == null ? "" : content).hashCode());
                 int receiptState = appearance().getInt(receiptKey, 0);
                 String ticks = !sent ? "" : (receiptState >= 2 ? "  ✓✓" : (receiptState == 1 ? "  ✓" : "  ◷"));
                 TextView time = text((sent ? "You · " : "") + timeFormat.format(new java.util.Date(timestamp)) + ticks, 10);
@@ -745,7 +745,10 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (messages != null && allowed(Manifest.permission.READ_SMS)) loadMessages();
+        if (messages != null && allowed(Manifest.permission.READ_SMS)) {
+            if (currentAddress != null) loadConversation(currentAddress);
+            else loadMessages();
+        }
         if (simSelector != null) refreshSimChoices();
     }
 
@@ -849,7 +852,7 @@ public class MainActivity extends Activity {
             int smsSubId = selectedSmsSubscriptionId();
             if (smsSubId == android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID) { status.setText("Choose an active SIM before sending."); return; }
             long sentAt = System.currentTimeMillis();
-            String key = "receipt_" + normalizeConversationAddress(destination) + "_" + sentAt + "_" + Integer.toHexString(messageText.hashCode());
+            String key = "receipt_" + normalizeConversationAddress(destination) + "_" + Integer.toHexString(messageText.hashCode());
             SmsManager manager = SmsManager.getSmsManagerForSubscriptionId(smsSubId);
             java.util.ArrayList<String> parts = manager.divideMessage(messageText);
             java.util.ArrayList<PendingIntent> sentIntents = new java.util.ArrayList<>(), deliveryIntents = new java.util.ArrayList<>();
