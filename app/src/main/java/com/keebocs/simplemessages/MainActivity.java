@@ -795,61 +795,57 @@ public class MainActivity extends Activity {
             status.setText("Enter a recipient and message first.");
             return;
         }
-        new AlertDialog.Builder(this)
-                .setMessage("Send SMS to " + destination + "? Carrier charges may apply.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Send", (dialog, which) -> {
-                    try {
-                        // On dual-SIM devices, explicitly use Android's selected
-                        // default SMS subscription. A generic SmsManager can target
-                        // an unset or unintended subscription and fail silently.
-                        int smsSubId = selectedSmsSubscriptionId();
-                        if (smsSubId == android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
-                            status.setText("No default SIM is selected for SMS. Open Android Settings > SIMs and choose your preferred SMS SIM, then try again.");
-                            return;
-                        }
-                        SmsManager manager = SmsManager.getSmsManagerForSubscriptionId(smsSubId);
-                        java.util.ArrayList<String> parts = manager.divideMessage(text);
-                        if (parts.size() > 1) {
-                            java.util.ArrayList<PendingIntent> sentIntents = new java.util.ArrayList<>();
-                            for (int i = 0; i < parts.size(); i++) {
-                                Intent sentResult = new Intent(this, SmsStatusReceiver.class);
-                                sentResult.setAction("com.keebocs.simplemessages.beta.SMS_SENT");
-                                sentResult.putExtra("part", i + 1);
-                                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-                                if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
-                                sentIntents.add(PendingIntent.getBroadcast(this, 2000 + i, sentResult, flags));
-                            }
-                            manager.sendMultipartTextMessage(destination, null, parts, sentIntents, null);
-                        } else {
-                            Intent sentResult = new Intent(this, SmsStatusReceiver.class);
-                            sentResult.setAction("com.keebocs.simplemessages.beta.SMS_SENT");
-                            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-                            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
-                            PendingIntent sentIntent = PendingIntent.getBroadcast(this, 2000, sentResult, flags);
-                            manager.sendTextMessage(destination, null, text, sentIntent, null);
-                        }
-                        ContentValues sent = new ContentValues();
-                        sent.put(Telephony.Sms.ADDRESS, destination);
-                        sent.put(Telephony.Sms.BODY, text);
-                        sent.put(Telephony.Sms.DATE, System.currentTimeMillis());
-                        sent.put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT);
-                        getContentResolver().insert(Telephony.Sms.Sent.CONTENT_URI, sent);
-                        // Keep transient send feedback out of the conversation layout.
-                        // The sent-status BroadcastReceiver reports the carrier callback separately.
-                        status.setText("");
-                        Toast.makeText(this, "SMS submitted. Waiting for carrier confirmation.", Toast.LENGTH_SHORT).show();
-                        body.setText("");
-                        // Dismiss the on-screen keyboard after sending, as requested.
-                        android.view.inputmethod.InputMethodManager keyboard =
-                                (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-                        if (keyboard != null && body.getWindowToken() != null) {
-                            keyboard.hideSoftInputFromWindow(body.getWindowToken(), 0);
-                        }
-                        body.clearFocus();
-                    } catch (Exception error) {
-                        status.setText("Could not submit SMS: " + error.getMessage());
+        try {
+                // On dual-SIM devices, explicitly use Android's selected
+                // default SMS subscription. A generic SmsManager can target
+                // an unset or unintended subscription and fail silently.
+                int smsSubId = selectedSmsSubscriptionId();
+                if (smsSubId == android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                    status.setText("No default SIM is selected for SMS. Open Android Settings > SIMs and choose your preferred SMS SIM, then try again.");
+                    return;
+        }
+                SmsManager manager = SmsManager.getSmsManagerForSubscriptionId(smsSubId);
+                java.util.ArrayList<String> parts = manager.divideMessage(text);
+                if (parts.size() > 1) {
+                    java.util.ArrayList<PendingIntent> sentIntents = new java.util.ArrayList<>();
+                    for (int i = 0; i < parts.size(); i++) {
+                        Intent sentResult = new Intent(this, SmsStatusReceiver.class);
+                        sentResult.setAction("com.keebocs.simplemessages.beta.SMS_SENT");
+                        sentResult.putExtra("part", i + 1);
+                        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+                        sentIntents.add(PendingIntent.getBroadcast(this, 2000 + i, sentResult, flags));
                     }
-                }).show();
+                    manager.sendMultipartTextMessage(destination, null, parts, sentIntents, null);
+                } else {
+                    Intent sentResult = new Intent(this, SmsStatusReceiver.class);
+                    sentResult.setAction("com.keebocs.simplemessages.beta.SMS_SENT");
+                    int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                    if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+                    PendingIntent sentIntent = PendingIntent.getBroadcast(this, 2000, sentResult, flags);
+                    manager.sendTextMessage(destination, null, text, sentIntent, null);
+                }
+                ContentValues sent = new ContentValues();
+                sent.put(Telephony.Sms.ADDRESS, destination);
+                sent.put(Telephony.Sms.BODY, text);
+                sent.put(Telephony.Sms.DATE, System.currentTimeMillis());
+                sent.put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT);
+                getContentResolver().insert(Telephony.Sms.Sent.CONTENT_URI, sent);
+                // Keep transient send feedback out of the conversation layout.
+                // The sent-status BroadcastReceiver reports the carrier callback separately.
+                status.setText("");
+                Toast.makeText(this, "SMS submitted. Waiting for carrier confirmation.", Toast.LENGTH_SHORT).show();
+                body.setText("");
+                // Dismiss the on-screen keyboard after sending, as requested.
+                android.view.inputmethod.InputMethodManager keyboard =
+                        (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (keyboard != null && body.getWindowToken() != null) {
+                    keyboard.hideSoftInputFromWindow(body.getWindowToken(), 0);
+                }
+                body.clearFocus();
+            } catch (Exception error) {
+                status.setText("Could not submit SMS: " + error.getMessage());
+            }
+        }
     }
 }
