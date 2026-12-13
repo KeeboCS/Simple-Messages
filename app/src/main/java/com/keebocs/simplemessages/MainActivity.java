@@ -26,6 +26,8 @@ public class MainActivity extends Activity {
     private TextView messages, status;
     private EditText number, body;
     private Spinner simSelector;
+    private LinearLayout rootLayout;
+    private ScrollView messageScroll;
     private android.content.SharedPreferences appearance() { return getSharedPreferences("appearance", MODE_PRIVATE); }
     private static final int PICK_BACKGROUND = 301;
     private static final int PICK_FONT = 302;
@@ -53,6 +55,7 @@ public class MainActivity extends Activity {
 
     private void buildScreen() {
         LinearLayout root = new LinearLayout(this);
+        rootLayout = root;
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(24, 24, 24, 24);
         // Android 15 enforces edge-to-edge for apps targeting SDK 35.
@@ -93,6 +96,7 @@ public class MainActivity extends Activity {
         root.addView(simSettings);
         simSettings.setOnClickListener(v -> openSimSettings());
         ScrollView scroll = new ScrollView(this);
+        messageScroll = scroll;
         messages = new TextView(this);
         messages.setTextIsSelectable(true);
         scroll.addView(messages);
@@ -103,7 +107,11 @@ public class MainActivity extends Activity {
         root.addView(number);
         body = new EditText(this);
         body.setHint("Text message");
-        body.setMaxLines(4);
+        body.setSingleLine(false);
+        body.setMinLines(1);
+        body.setMaxLines(8);
+        body.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        body.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
         root.addView(body);
         TextView simLabel = new TextView(this);
         simLabel.setText("Send from SIM");
@@ -117,6 +125,7 @@ public class MainActivity extends Activity {
         root.addView(send);
         send.setOnClickListener(v -> sendSms());
         setContentView(root);
+        applyAppearance();
     }
 
     private void refreshSimChoices() {
@@ -292,6 +301,38 @@ public class MainActivity extends Activity {
                 Toast.makeText(this, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
         }
+    }
+
+    private void applyAppearance() {
+        if (messages == null || body == null) return;
+        boolean dark = appearance().getBoolean("dark", false);
+        int fg = dark ? 0xfff4f4f4 : 0xff202124;
+        int size = appearance().getInt("font_size", 16);
+        String font = appearance().getString("font", "System default");
+        android.graphics.Typeface face = android.graphics.Typeface.DEFAULT;
+        if ("Modern".equals(font)) face = android.graphics.Typeface.create("sans-serif-light", 0);
+        else if ("Classic".equals(font)) face = android.graphics.Typeface.SERIF;
+        else if ("Rounded".equals(font)) face = android.graphics.Typeface.create("sans-serif-rounded", 0);
+        else if ("Handwritten".equals(font)) face = android.graphics.Typeface.create("casual", 0);
+        else if ("Monospace".equals(font)) face = android.graphics.Typeface.MONOSPACE;
+        else if ("Custom".equals(font)) { try { face = android.graphics.Typeface.createFromFile(new java.io.File(getFilesDir(), "custom_font.ttf")); } catch (Exception ignored) {} }
+        int style = appearance().getBoolean("bold", false) ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL;
+        messages.setTextColor(fg); messages.setTextSize(size); messages.setTypeface(face, style);
+        body.setTextColor(fg); body.setTextSize(size); body.setTypeface(face, style);
+        rootLayout.setBackgroundColor(dark ? 0xff121212 : 0xfffafafa);
+        messageScroll.setBackgroundColor(dark ? 0xff1d1d1d : 0xffffffff);
+        try {
+            java.io.File photo = new java.io.File(getFilesDir(), "message_background");
+            if (photo.exists()) {
+                android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeFile(photo.getAbsolutePath());
+                if (bm != null) {
+                    android.graphics.drawable.BitmapDrawable bg = new android.graphics.drawable.BitmapDrawable(getResources(), bm);
+                    bg.setGravity(android.view.Gravity.FILL);
+                    if ("half".equals(appearance().getString("background_mode", "full"))) messageScroll.setBackground(bg);
+                    else rootLayout.setBackground(bg);
+                }
+            }
+        } catch (Exception ignored) {}
     }
 
     private void openSimSettings() {
