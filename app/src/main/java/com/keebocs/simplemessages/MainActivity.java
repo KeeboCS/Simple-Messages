@@ -878,4 +878,3 @@ public class MainActivity extends Activity {
         } catch (Exception error) { status.setText("Could not submit SMS: " + error.getMessage()); }
     }
 }
-}
