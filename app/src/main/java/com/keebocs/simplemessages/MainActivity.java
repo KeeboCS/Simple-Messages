@@ -72,6 +72,11 @@ public class MainActivity extends Activity {
         refresh.setText("Refresh messages");
         root.addView(refresh);
         refresh.setOnClickListener(v -> loadMessages());
+
+        Button simSettings = new Button(this);
+        simSettings.setText("SIM & SMS Settings");
+        root.addView(simSettings);
+        simSettings.setOnClickListener(v -> openSimSettings());
         ScrollView scroll = new ScrollView(this);
         messages = new TextView(this);
         messages.setTextIsSelectable(true);
@@ -90,6 +95,21 @@ public class MainActivity extends Activity {
         root.addView(send);
         send.setOnClickListener(v -> sendSms());
         setContentView(root);
+    }
+
+    private void openSimSettings() {
+        // Jump directly to Android's SIM settings so the user does not need
+        // to navigate through the Settings menus to choose the SMS SIM.
+        Intent simSettings = new Intent("android.settings.SIM_SETTINGS");
+        try {
+            startActivity(simSettings);
+        } catch (Exception unavailable) {
+            try {
+                startActivity(new Intent(android.provider.Settings.ACTION_WIRELESS_SETTINGS));
+            } catch (Exception ignored) {
+                status.setText("SIM settings are not available on this device. Open Android Settings > SIMs manually.");
+            }
+        }
     }
 
     private void handleComposeIntent(Intent intent) {
