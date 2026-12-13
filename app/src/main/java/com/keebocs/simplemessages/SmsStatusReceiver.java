@@ -19,6 +19,10 @@ public class SmsStatusReceiver extends BroadcastReceiver {
             } else if ("com.keebocs.simplemessages.beta.SMS_DELIVERED".equals(action) && getResultCode() == android.app.Activity.RESULT_OK) {
                 prefs.edit().putInt(receiptKey, 2).apply();
             }
+            // Notify the foreground app so the visible chat redraws the checkmarks immediately.
+            Intent refresh = new Intent("com.keebocs.simplemessages.RECEIPT_UPDATED");
+            refresh.setPackage(context.getPackageName());
+            context.sendBroadcast(refresh);
             return;
         }
         if (!"com.keebocs.simplemessages.beta.SMS_SENT".equals(action)) return;
