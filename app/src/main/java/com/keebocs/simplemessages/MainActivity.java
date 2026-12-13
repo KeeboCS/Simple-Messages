@@ -239,6 +239,56 @@ public class MainActivity extends Activity {
         composingNew = address == null;
         basePage(address == null ? "New message" : address, true);
 
+        // Replace the old bulky gray-button toolbar with the approved compact chat header.
+        page.removeViewAt(0); // generic toolbar
+        LinearLayout chatHeader = new LinearLayout(this);
+        chatHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        chatHeader.setPadding(0, dp(2), 0, dp(10));
+
+        TextView back = text("‹", 32);
+        back.setGravity(android.view.Gravity.CENTER);
+        back.setOnClickListener(v -> showHomeScreen());
+        chatHeader.addView(back, new LinearLayout.LayoutParams(dp(38), dp(44)));
+
+        TextView avatar = text(address == null || address.isEmpty() ? "?" : address.substring(0,1).toUpperCase(java.util.Locale.ROOT), 17);
+        avatar.setGravity(android.view.Gravity.CENTER);
+        avatar.setTextColor(0xffffffff);
+        avatar.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        android.graphics.drawable.GradientDrawable avatarCircle = new android.graphics.drawable.GradientDrawable();
+        avatarCircle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        avatarCircle.setColor(0xff2864e8);
+        avatar.setBackground(avatarCircle);
+        LinearLayout.LayoutParams avatarLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        avatarLp.leftMargin = dp(6);
+        chatHeader.addView(avatar, avatarLp);
+
+        LinearLayout contactBlock = new LinearLayout(this);
+        contactBlock.setOrientation(LinearLayout.VERTICAL);
+        contactBlock.setPadding(dp(10), 0, dp(4), 0);
+        TextView contactTitle = text(address == null ? "New message" : address, 16);
+        contactTitle.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        TextView contactNumber = text(address == null ? "Choose recipient" : address, 11);
+        contactNumber.setTextColor(appearance().getBoolean("dark", false) ? 0xffb8c2ce : 0xff667085);
+        contactBlock.addView(contactTitle);
+        contactBlock.addView(contactNumber);
+        chatHeader.addView(contactBlock, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView call = text("☎", 21);
+        call.setGravity(android.view.Gravity.CENTER);
+        call.setOnClickListener(v -> {
+            if (currentAddress != null) {
+                try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + currentAddress))); }
+                catch (Exception ignored) { Toast.makeText(this, "Phone dialer unavailable", Toast.LENGTH_SHORT).show(); }
+            }
+        });
+        chatHeader.addView(call, new LinearLayout.LayoutParams(dp(42), dp(44)));
+
+        TextView more = text("⋮", 25);
+        more.setGravity(android.view.Gravity.CENTER);
+        more.setOnClickListener(v -> showSettings());
+        chatHeader.addView(more, new LinearLayout.LayoutParams(dp(36), dp(44)));
+        page.addView(chatHeader, 0);
+
         if (address == null) {
             number = new EditText(this);
             number.setHint("To: phone number");
@@ -315,7 +365,7 @@ public class MainActivity extends Activity {
     private void loadConversation(String address) {
         if (messages == null || !allowed(Manifest.permission.READ_SMS)) return;
         messages.removeAllViews();
-        int outgoing = appearance().getBoolean("dark", false) ? 0xff245b89 : 0xffcfe8ff;
+        int outgoing = 0xff2864e8;
         int incoming = appearance().getBoolean("dark", false) ? 0xff263746 : 0xffffffff;
         try (Cursor cursor = getContentResolver().query(Telephony.Sms.CONTENT_URI,
                 new String[]{"address","body","type","date"}, null, null, "date ASC")) {
@@ -338,14 +388,14 @@ public class MainActivity extends Activity {
                 bubble.setBackground(bubbleBackground(sent ? outgoing : incoming));
 
                 TextView messageText = text(content == null ? "" : content, appearance().getInt("font_size", 16));
-                messageText.setTextColor(appearance().getBoolean("dark", false) ? 0xfff5f7fa : 0xff18212b);
+                messageText.setTextColor(sent ? 0xffffffff : (appearance().getBoolean("dark", false) ? 0xfff5f7fa : 0xff18212b));
                 messageText.setTypeface(android.graphics.Typeface.DEFAULT,
                         appearance().getBoolean("bold", false) ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
                 bubble.addView(messageText);
 
                 java.text.SimpleDateFormat timeFormat = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault());
-                TextView time = text((sent ? "You · " : "") + timeFormat.format(new java.util.Date(timestamp)), 10);
-                time.setTextColor(appearance().getBoolean("dark", false) ? 0xffc6d0d9 : 0xff586575);
+                TextView time = text((sent ? "You · " : "") + timeFormat.format(new java.util.Date(timestamp)) + (sent ? "  ✓" : ""), 10);
+                time.setTextColor(sent ? 0xffe6efff : (appearance().getBoolean("dark", false) ? 0xffc6d0d9 : 0xff586575));
                 time.setGravity(android.view.Gravity.END);
                 bubble.addView(time);
 
