@@ -13,6 +13,8 @@ import android.os.Bundle;
 import android.provider.Telephony;
 import android.telephony.SmsManager;
 import android.Manifest;
+import android.graphics.Insets;
+import android.view.WindowInsets;
 import android.view.View;
 import android.widget.*;
 
@@ -43,6 +45,21 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(24, 24, 24, 24);
+        // Android 15 enforces edge-to-edge for apps targeting SDK 35.
+        // Keep the composer and Send button clear of the system navigation bar
+        // (and the keyboard) on devices using three-button navigation.
+        root.setOnApplyWindowInsetsListener((view, windowInsets) -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Insets systemInsets = windowInsets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
+                root.setPadding(24, 24 + systemInsets.top, 24,
+                        24 + Math.max(systemInsets.bottom, 0));
+            } else {
+                root.setPadding(24, 24 + windowInsets.getSystemWindowInsetTop(),
+                        24, 24 + windowInsets.getSystemWindowInsetBottom());
+            }
+            return windowInsets;
+        });
         TextView title = new TextView(this);
         title.setText("Simple Messages Beta");
         title.setTextSize(24);
