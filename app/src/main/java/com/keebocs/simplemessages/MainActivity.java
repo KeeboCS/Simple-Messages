@@ -81,6 +81,21 @@ public class MainActivity extends Activity {
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setPadding(dp(16), dp(12), dp(16), dp(12));
+        // Keep the app's bottom navigation above Android's gesture/3-button bar.
+        page.setOnApplyWindowInsetsListener((view, insets) -> {
+            int top;
+            int bottom;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                top = bars.top;
+                bottom = bars.bottom;
+            } else {
+                top = insets.getSystemWindowInsetTop();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            view.setPadding(dp(16), dp(12) + top, dp(16), dp(12) + bottom);
+            return insets;
+        });
         page.setBackgroundColor(appearance().getBoolean("dark", false) ? 0xff101820 : 0xfff4f6fa);
         rootLayout = page;
 
@@ -478,6 +493,16 @@ public class MainActivity extends Activity {
         if (simSelector != null) refreshSimChoices();
     }
 
+    private String normalizeConversationAddress(String address) {
+        if (address == null) return "";
+        String trimmed = address.trim();
+        String digits = trimmed.replaceAll("[^0-9]", "");
+        // Treat North American local and +1 formats as the same conversation.
+        if (digits.length() == 10) return "+1" + digits;
+        if (digits.length() == 11 && digits.startsWith("1")) return "+" + digits;
+        return digits.isEmpty() ? trimmed.toLowerCase(java.util.Locale.ROOT) : "+" + digits;
+    }
+
     private void loadMessages() {
         if (!allowed(Manifest.permission.READ_SMS)) {
             if (status != null) status.setText("SMS read permission is required.");
@@ -495,13 +520,14 @@ public class MainActivity extends Activity {
             if (cursor != null) {
                 while (cursor.moveToNext() && latest.size() < 250) {
                     String address = cursor.getString(0);
-                    if (address != null && !latest.containsKey(address))
-                        latest.put(address, new String[]{cursor.getString(1), cursor.getString(2)});
+                    String normalized = normalizeConversationAddress(address);
+                    if (!normalized.isEmpty() && !latest.containsKey(normalized))
+                        latest.put(normalized, new String[]{address, cursor.getString(1), cursor.getString(2)});
                 }
             }
             for (java.util.Map.Entry<String,String[]> entry : latest.entrySet()) {
-                final String address = entry.getKey();
-                String preview = entry.getValue()[0] == null ? "" : entry.getValue()[0];
+                final String address = entry.getValue()[0];
+                String preview = entry.getValue()[1] == null ? "" : entry.getValue()[1];
                 LinearLayout row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.VERTICAL);
                 row.setPadding(dp(14), dp(13), dp(14), dp(13));
