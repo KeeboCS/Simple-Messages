@@ -183,7 +183,15 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Send", (dialog, which) -> {
                     try {
-                        SmsManager manager = getSystemService(SmsManager.class);
+                        // On dual-SIM devices, explicitly use Android's selected
+                        // default SMS subscription. A generic SmsManager can target
+                        // an unset or unintended subscription and fail silently.
+                        int smsSubId = SmsManager.getDefaultSmsSubscriptionId();
+                        if (smsSubId == android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                            status.setText("No default SIM is selected for SMS. Open Android Settings > SIMs and choose your preferred SMS SIM, then try again.");
+                            return;
+                        }
+                        SmsManager manager = SmsManager.getSmsManagerForSubscriptionId(smsSubId);
                         java.util.ArrayList<String> parts = manager.divideMessage(text);
                         if (parts.size() > 1) {
                             java.util.ArrayList<PendingIntent> sentIntents = new java.util.ArrayList<>();
