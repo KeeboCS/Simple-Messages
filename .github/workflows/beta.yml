@@ -20,4 +20,23 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle :app:assembleRelease --no-daemon
+      - name: Build signed beta APK
+        env:
+          BETA_KEYSTORE_BASE64: ${{ secrets.BETA_KEYSTORE_BASE64 }}
+          BETA_STORE_PASSWORD: ${{ secrets.BETA_KEYSTORE_PASSWORD }}
+          BETA_KEY_ALIAS: ${{ secrets.BETA_KEY_ALIAS }}
+          BETA_KEY_PASSWORD: ${{ secrets.BETA_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${BETA_KEYSTORE_BASE64:?Missing keystore}" "${BETA_STORE_PASSWORD:?Missing store password}" "${BETA_KEY_ALIAS:?Missing alias}" "${BETA_KEY_PASSWORD:?Missing key password}"
+          umask 077
+          export BETA_KEYSTORE_PATH="$RUNNER_TEMP/beta.jks"
+          trap 'rm -f "$BETA_KEYSTORE_PATH"' EXIT
+          printf '%s' "$BETA_KEYSTORE_BASE64" | base64 --decode > "$BETA_KEYSTORE_PATH"
+          gradle :app:assembleRelease --no-daemon
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs app/build/outputs/apk/release/app-release.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simple-messages-beta
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
