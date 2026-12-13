@@ -8,7 +8,20 @@ import android.widget.Toast;
 
 public class SmsStatusReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
-        if (intent == null || !"com.keebocs.simplemessages.beta.SMS_SENT".equals(intent.getAction())) return;
+        if (intent == null) return;
+        String action = intent.getAction();
+        String receiptKey = intent.getStringExtra("receipt_key");
+        if (receiptKey != null && action != null) {
+            android.content.SharedPreferences prefs = context.getSharedPreferences("appearance", Context.MODE_PRIVATE);
+            if ("com.keebocs.simplemessages.beta.SMS_SENT".equals(action)) {
+                if (getResultCode() == android.app.Activity.RESULT_OK) prefs.edit().putInt(receiptKey, Math.max(1, prefs.getInt(receiptKey, 0))).apply();
+                else prefs.edit().putInt(receiptKey, -1).apply();
+            } else if ("com.keebocs.simplemessages.beta.SMS_DELIVERED".equals(action) && getResultCode() == android.app.Activity.RESULT_OK) {
+                prefs.edit().putInt(receiptKey, 2).apply();
+            }
+            return;
+        }
+        if (!"com.keebocs.simplemessages.beta.SMS_SENT".equals(action)) return;
         String message;
         switch (getResultCode()) {
             case android.app.Activity.RESULT_OK:
