@@ -743,13 +743,39 @@ public class MainActivity extends Activity {
         if (request == REQUEST_SMS_PERMISSIONS) { refreshSimChoices(); loadMessages(); }
     }
 
+    private android.content.BroadcastReceiver incomingRefreshReceiver;
+
     @Override protected void onResume() {
         super.onResume();
+        if (incomingRefreshReceiver == null) {
+            incomingRefreshReceiver = new android.content.BroadcastReceiver() {
+                @Override public void onReceive(Context context, Intent intent) {
+                    String incomingAddress = intent.getStringExtra("address");
+                    if (currentAddress != null && incomingAddress != null
+                            && normalizeConversationAddress(currentAddress).equals(normalizeConversationAddress(incomingAddress))) {
+                        loadConversation(currentAddress);
+                    } else if (currentAddress == null) {
+                        loadMessages();
+                    }
+                }
+            };
+            android.content.IntentFilter filter = new android.content.IntentFilter("com.keebocs.simplemessages.NEW_SMS");
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(incomingRefreshReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            else registerReceiver(incomingRefreshReceiver, filter);
+        }
         if (messages != null && allowed(Manifest.permission.READ_SMS)) {
             if (currentAddress != null) loadConversation(currentAddress);
             else loadMessages();
         }
         if (simSelector != null) refreshSimChoices();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        if (incomingRefreshReceiver != null) {
+            try { unregisterReceiver(incomingRefreshReceiver); } catch (IllegalArgumentException ignored) { }
+            incomingRefreshReceiver = null;
+        }
     }
 
     private String normalizeConversationAddress(String address) {
