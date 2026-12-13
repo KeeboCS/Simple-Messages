@@ -751,6 +751,7 @@ public class MainActivity extends Activity {
             incomingRefreshReceiver = new android.content.BroadcastReceiver() {
                 @Override public void onReceive(Context context, Intent intent) {
                     String incomingAddress = intent.getStringExtra("address");
+                    if (incomingAddress == null) incomingAddress = currentAddress;
                     if (currentAddress != null && incomingAddress != null
                             && normalizeConversationAddress(currentAddress).equals(normalizeConversationAddress(incomingAddress))) {
                         loadConversation(currentAddress);
@@ -760,6 +761,7 @@ public class MainActivity extends Activity {
                 }
             };
             android.content.IntentFilter filter = new android.content.IntentFilter("com.keebocs.simplemessages.NEW_SMS");
+            filter.addAction("com.keebocs.simplemessages.RECEIPT_UPDATED");
             if (Build.VERSION.SDK_INT >= 33) registerReceiver(incomingRefreshReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
             else registerReceiver(incomingRefreshReceiver, filter);
         }
