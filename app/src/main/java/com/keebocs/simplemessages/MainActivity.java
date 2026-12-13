@@ -26,6 +26,10 @@ public class MainActivity extends Activity {
     private TextView messages, status;
     private EditText number, body;
     private Spinner simSelector;
+    private android.content.SharedPreferences appearance() { return getSharedPreferences("appearance", MODE_PRIVATE); }
+    private static final int PICK_BACKGROUND = 301;
+    private static final int PICK_FONT = 302;
+
     private java.util.ArrayList<SubscriptionInfo> activeSims = new java.util.ArrayList<>();
     private static final int REQUEST_DEFAULT_SMS = 100;
     private static final int REQUEST_SMS_PERMISSIONS = 101;
@@ -69,7 +73,14 @@ public class MainActivity extends Activity {
         TextView title = new TextView(this);
         title.setText("Simple Messages Beta");
         title.setTextSize(24);
-        root.addView(title);
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        Button settings = new Button(this);
+        settings.setText("Settings");
+        settings.setOnClickListener(v -> showSettings());
+        header.addView(settings);
+        root.addView(header);
         status = new TextView(this);
         root.addView(status);
         Button refresh = new Button(this);
