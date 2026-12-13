@@ -25,7 +25,7 @@ import android.widget.*;
 public class MainActivity extends Activity {
     private LinearLayout messages;
     private TextView status;
-    private EditText number, body;
+    private EditText number, body, search;
     private Spinner simSelector;
     private LinearLayout rootLayout;
     private ScrollView messageScroll;
@@ -161,7 +161,7 @@ public class MainActivity extends Activity {
         toolbar.addView(settingsButton);
         page.addView(toolbar);
 
-        EditText search = new EditText(this);
+        search = new EditText(this);
         search.setSingleLine(true);
         search.setHint("Search conversations");
         search.setTextSize(15);
