@@ -2,9 +2,11 @@ package com.keebocs.simplemessages;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.app.role.RoleManager;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
@@ -183,15 +185,32 @@ public class MainActivity extends Activity {
                     try {
                         SmsManager manager = getSystemService(SmsManager.class);
                         java.util.ArrayList<String> parts = manager.divideMessage(text);
-                        if (parts.size() > 1) manager.sendMultipartTextMessage(destination, null, parts, null, null);
-                        else manager.sendTextMessage(destination, null, text, null, null);
+                        if (parts.size() > 1) {
+                            java.util.ArrayList<PendingIntent> sentIntents = new java.util.ArrayList<>();
+                            for (int i = 0; i < parts.size(); i++) {
+                                Intent sentResult = new Intent(this, SmsStatusReceiver.class);
+                                sentResult.setAction("com.keebocs.simplemessages.beta.SMS_SENT");
+                                sentResult.putExtra("part", i + 1);
+                                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                                if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+                                sentIntents.add(PendingIntent.getBroadcast(this, 2000 + i, sentResult, flags));
+                            }
+                            manager.sendMultipartTextMessage(destination, null, parts, sentIntents, null);
+                        } else {
+                            Intent sentResult = new Intent(this, SmsStatusReceiver.class);
+                            sentResult.setAction("com.keebocs.simplemessages.beta.SMS_SENT");
+                            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                            if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+                            PendingIntent sentIntent = PendingIntent.getBroadcast(this, 2000, sentResult, flags);
+                            manager.sendTextMessage(destination, null, text, sentIntent, null);
+                        }
                         ContentValues sent = new ContentValues();
                         sent.put(Telephony.Sms.ADDRESS, destination);
                         sent.put(Telephony.Sms.BODY, text);
                         sent.put(Telephony.Sms.DATE, System.currentTimeMillis());
                         sent.put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT);
                         getContentResolver().insert(Telephony.Sms.Sent.CONTENT_URI, sent);
-                        status.setText("SMS submitted to Android. Delivery is not yet confirmed.");
+                        status.setText("SMS submitted to Android. Waiting for carrier send confirmation...");
                         body.setText("");
                         loadMessages();
                     } catch (Exception error) {
