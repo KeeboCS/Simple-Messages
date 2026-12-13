@@ -88,12 +88,15 @@ public class MainActivity extends Activity {
             int bottom;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
+                Insets ime = insets.getInsets(WindowInsets.Type.ime());
                 top = bars.top;
-                bottom = bars.bottom;
+                bottom = Math.max(bars.bottom, ime.bottom);
             } else {
                 top = insets.getSystemWindowInsetTop();
                 bottom = insets.getSystemWindowInsetBottom();
             }
+            // Lift the whole composer above the keyboard while the message list
+            // uses the remaining height and stays independently scrollable.
             view.setPadding(dp(16), dp(12) + top, dp(16), dp(12) + bottom);
             return insets;
         });
@@ -265,6 +268,12 @@ public class MainActivity extends Activity {
         body.setMinLines(1);
         body.setMaxLines(8);
         body.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        body.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NONE);
+        body.setOnFocusChangeListener((v, hasFocus) -> {
+            if (hasFocus && messageScroll != null) {
+                messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN));
+            }
+        });
         composerRow.addView(body, new LinearLayout.LayoutParams(0, -2, 1));
 
         simSelector = new Spinner(this);
