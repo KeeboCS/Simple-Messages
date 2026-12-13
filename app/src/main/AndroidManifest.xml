@@ -12,7 +12,7 @@
         android:label="Simple Messages Beta"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
-            android:name=".MainActivity"
+            android:name="com.keebocs.simplemessages.MainActivity"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -30,7 +30,7 @@
         </activity>
 
         <receiver
-            android:name=".SmsDeliverReceiver"
+            android:name="com.keebocs.simplemessages.SmsDeliverReceiver"
             android:permission="android.permission.BROADCAST_SMS"
             android:exported="true">
             <intent-filter>
@@ -39,7 +39,7 @@
         </receiver>
 
         <receiver
-            android:name=".MmsDeliverReceiver"
+            android:name="com.keebocs.simplemessages.MmsDeliverReceiver"
             android:permission="android.permission.BROADCAST_WAP_PUSH"
             android:exported="true">
             <intent-filter>
@@ -49,7 +49,7 @@
         </receiver>
 
         <service
-            android:name=".RespondViaMessageService"
+            android:name="com.keebocs.simplemessages.RespondViaMessageService"
             android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE"
             android:exported="true">
             <intent-filter>
