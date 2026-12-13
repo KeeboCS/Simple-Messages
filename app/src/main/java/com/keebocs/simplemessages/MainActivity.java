@@ -41,8 +41,10 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onCreate(Bundle state) {
-        if (Build.VERSION.SDK_INT >= 21) setTheme(appearance().getBoolean("dark", false) ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= 21) setTheme(appearance().getBoolean("dark", false)
+                ? android.R.style.Theme_Material_NoActionBar
+                : android.R.style.Theme_Material_Light_NoActionBar);
         buildScreen();
         handleComposeIntent(getIntent());
         requestDefaultSmsRole();
@@ -262,7 +264,15 @@ public class MainActivity extends Activity {
         try {
             java.io.File photo = new java.io.File(getFilesDir(), "message_background");
             if (photo.exists()) {
-                android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFile(photo.getAbsolutePath());
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(photo.getAbsolutePath(), bounds);
+                int sample = 1;
+                while (bounds.outWidth / sample > 1600 || bounds.outHeight / sample > 1600) sample *= 2;
+                android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+                options.inSampleSize = sample;
+                options.inPreferredConfig = android.graphics.Bitmap.Config.RGB_565;
+                android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFile(photo.getAbsolutePath(), options);
                 if (bitmap != null) {
                     android.graphics.drawable.BitmapDrawable drawable = new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
                     drawable.setGravity(android.view.Gravity.FILL);
