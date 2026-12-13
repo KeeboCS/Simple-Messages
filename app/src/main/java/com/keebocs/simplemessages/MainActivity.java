@@ -365,8 +365,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override 
-
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(request, permissions, grants);
         if (request == REQUEST_SMS_PERMISSIONS) { refreshSimChoices(); loadMessages(); }
