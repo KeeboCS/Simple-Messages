@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onCreate(Bundle state) {
+        if (Build.VERSION.SDK_INT >= 21) setTheme(appearance().getBoolean("dark", false) ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
         buildScreen();
         handleComposeIntent(getIntent());
@@ -397,6 +398,32 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == REQUEST_DEFAULT_SMS) requestSmsPermissions();
+        if (result == RESULT_OK && data != null && data.getData() != null
+                && (request == PICK_BACKGROUND || request == PICK_FONT)) {
+            try {
+                String filename = request == PICK_BACKGROUND ? "message_background" : "custom_font.ttf";
+                java.io.File target = new java.io.File(getFilesDir(), filename);
+                try (java.io.InputStream input = getContentResolver().openInputStream(data.getData());
+                     java.io.OutputStream output = new java.io.FileOutputStream(target)) {
+                    if (input == null) throw new java.io.IOException("Unable to open selected file");
+                    byte[] buffer = new byte[8192];
+                    long total = 0;
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        total += count;
+                        if (total > 25L * 1024L * 1024L) throw new java.io.IOException("File exceeds 25 MB");
+                        output.write(buffer, 0, count);
+                    }
+                }
+                if (request == PICK_FONT) {
+                    android.graphics.Typeface.createFromFile(target);
+                    appearance().edit().putString("font", "Custom").apply();
+                }
+                applyAppearance();
+            } catch (Exception e) {
+                Toast.makeText(this, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        }
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
