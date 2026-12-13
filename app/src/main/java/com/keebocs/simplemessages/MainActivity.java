@@ -744,9 +744,10 @@ public class MainActivity extends Activity {
                         sent.put(Telephony.Sms.DATE, System.currentTimeMillis());
                         sent.put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT);
                         getContentResolver().insert(Telephony.Sms.Sent.CONTENT_URI, sent);
-                        status.setText("SMS submitted to Android. Waiting for carrier send confirmation...");
-                        // Keep the sending status visible. loadMessages() also updates
-                        // the status label, which previously hid the send result immediately.
+                        // Keep transient send feedback out of the conversation layout.
+                        // The sent-status BroadcastReceiver reports the carrier callback separately.
+                        status.setText("");
+                        Toast.makeText(this, "SMS submitted. Waiting for carrier confirmation.", Toast.LENGTH_SHORT).show();
                         body.setText("");
                     } catch (Exception error) {
                         status.setText("Could not submit SMS: " + error.getMessage());
