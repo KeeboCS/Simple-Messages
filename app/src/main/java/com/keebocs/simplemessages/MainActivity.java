@@ -126,35 +126,92 @@ public class MainActivity extends Activity {
         currentAddress = null;
         composingNew = false;
         basePage("Messages", false);
+        page.setPadding(dp(18), dp(10), dp(18), dp(8));
+        boolean dark = appearance().getBoolean("dark", false);
+        int primary = dark ? 0xfff5f7fa : 0xff111827;
+        int secondary = dark ? 0xffb8c2ce : 0xff667085;
+
+        // Clean messaging-app toolbar, matching the approved reference.
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView appMark = text("▣", 27);
+        appMark.setTextColor(0xff2864e8);
+        toolbar.addView(appMark);
+        TextView heading = text("Messages", 27);
+        heading.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        heading.setTextColor(primary);
+        LinearLayout.LayoutParams headingLp = new LinearLayout.LayoutParams(0, -2, 1);
+        headingLp.leftMargin = dp(12);
+        toolbar.addView(heading, headingLp);
+        Button searchButton = new Button(this);
+        searchButton.setText("⌕");
+        searchButton.setTextSize(24);
+        searchButton.setMinWidth(dp(44));
+        searchButton.setOnClickListener(v -> {
+            search.requestFocus();
+            ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE))
+                    .showSoftInput(search, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        });
+        toolbar.addView(searchButton);
+        Button settingsButton = new Button(this);
+        settingsButton.setText("⋮");
+        settingsButton.setTextSize(24);
+        settingsButton.setMinWidth(dp(42));
+        settingsButton.setOnClickListener(v -> showSettings());
+        toolbar.addView(settingsButton);
+        page.addView(toolbar);
 
         EditText search = new EditText(this);
         search.setSingleLine(true);
         search.setHint("Search conversations");
-        page.addView(search);
+        search.setTextSize(15);
+        search.setPadding(dp(4), dp(8), dp(4), dp(8));
+        search.setBackgroundTintList(android.content.res.ColorStateList.valueOf(dark ? 0xff667085 : 0xffc8ced8));
+        LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(-1, -2);
+        searchLp.topMargin = dp(12);
+        searchLp.bottomMargin = dp(8);
+        page.addView(search, searchLp);
+
+        TextView section = text("All conversations", 17);
+        section.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        section.setTextColor(primary);
+        section.setPadding(0, dp(10), 0, dp(8));
+        page.addView(section);
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
         conversationList = new LinearLayout(this);
         conversationList.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(conversationList);
         page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        bottom.setPadding(0, dp(6), 0, 0);
         Button newMessage = new Button(this);
-        newMessage.setText("+  New message");
+        newMessage.setText("✎  New message");
+        newMessage.setTextSize(14);
+        newMessage.setAllCaps(false);
+        newMessage.setTextColor(0xffffffff);
+        newMessage.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff315eea));
         newMessage.setOnClickListener(v -> showConversationScreen(null));
-        page.addView(newMessage);
+        LinearLayout.LayoutParams composeLp = new LinearLayout.LayoutParams(0, dp(48), 1);
+        composeLp.rightMargin = dp(10);
+        bottom.addView(newMessage, composeLp);
 
-        LinearLayout nav = new LinearLayout(this);
-        nav.setGravity(android.view.Gravity.CENTER);
-        TextView messagesTab = text("Messages", 14);
-        TextView contactsTab = text("Contacts", 14);
-        TextView settingsTab = text("Settings", 14);
-        messagesTab.setPadding(dp(18), dp(12), dp(18), dp(12));
-        contactsTab.setPadding(dp(18), dp(12), dp(18), dp(12));
-        settingsTab.setPadding(dp(18), dp(12), dp(18), dp(12));
-        contactsTab.setOnClickListener(v -> Toast.makeText(this, "Contacts view is coming in a later beta.", Toast.LENGTH_SHORT).show());
+        Button contactsTab = new Button(this);
+        contactsTab.setText("Contacts");
+        contactsTab.setAllCaps(false);
+        contactsTab.setTextSize(12);
+        contactsTab.setOnClickListener(v -> Toast.makeText(this, "Contacts will be added in a later beta.", Toast.LENGTH_SHORT).show());
+        bottom.addView(contactsTab, new LinearLayout.LayoutParams(dp(88), dp(48)));
+        Button settingsTab = new Button(this);
+        settingsTab.setText("Settings");
+        settingsTab.setAllCaps(false);
+        settingsTab.setTextSize(12);
         settingsTab.setOnClickListener(v -> showSettings());
-        nav.addView(messagesTab); nav.addView(contactsTab); nav.addView(settingsTab);
-        page.addView(nav);
+        bottom.addView(settingsTab, new LinearLayout.LayoutParams(dp(82), dp(48)));
+        page.addView(bottom);
 
         search.addTextChangedListener(new android.text.TextWatcher() {
             public void beforeTextChanged(CharSequence s, int st, int count, int after) {}
@@ -562,35 +619,62 @@ public class MainActivity extends Activity {
         conversationList.removeAllViews();
         java.util.LinkedHashMap<String, String[]> latest = new java.util.LinkedHashMap<>();
         try (Cursor cursor = getContentResolver().query(Telephony.Sms.CONTENT_URI,
-                new String[]{"address","body","date"}, null, null, "date DESC")) {
+                new String[]{"address","body","date","type"}, null, null, "date DESC")) {
             if (cursor != null) {
                 while (cursor.moveToNext() && latest.size() < 250) {
                     String address = cursor.getString(0);
                     String normalized = normalizeConversationAddress(address);
                     if (!normalized.isEmpty() && !latest.containsKey(normalized))
-                        latest.put(normalized, new String[]{address, cursor.getString(1), cursor.getString(2)});
+                        latest.put(normalized, new String[]{address, cursor.getString(1), cursor.getString(2), cursor.getString(3)});
                 }
             }
             for (java.util.Map.Entry<String,String[]> entry : latest.entrySet()) {
                 final String address = entry.getValue()[0];
                 String preview = entry.getValue()[1] == null ? "" : entry.getValue()[1];
+                long stamp = 0L;
+                try { stamp = Long.parseLong(entry.getValue()[2]); } catch (Exception ignored) {}
+                java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault());
+                String when = stamp > 0 ? fmt.format(new java.util.Date(stamp)) : "";
+
                 LinearLayout row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.VERTICAL);
-                row.setPadding(dp(14), dp(13), dp(14), dp(13));
-                row.setBackgroundColor(appearance().getBoolean("dark", false) ? 0xff1b2733 : 0xffffffff);
+                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(2), dp(11), dp(2), dp(11));
+                row.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+
+                TextView avatar = text(address == null || address.isEmpty() ? "?" : address.substring(0, 1), 20);
+                avatar.setGravity(android.view.Gravity.CENTER);
+                avatar.setTextColor(0xff315eea);
+                avatar.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+                android.graphics.drawable.GradientDrawable avatarBg = new android.graphics.drawable.GradientDrawable();
+                avatarBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                avatarBg.setColor(0xffe4eaff);
+                avatar.setBackground(avatarBg);
+                row.addView(avatar, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+                LinearLayout details = new LinearLayout(this);
+                details.setOrientation(LinearLayout.VERTICAL);
+                details.setPadding(dp(12), 0, dp(6), 0);
                 TextView who = text(address, 16);
                 who.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
                 TextView snippet = text(preview, 14);
-                snippet.setMaxLines(2);
-                row.addView(who); row.addView(snippet);
+                snippet.setTextColor(appearance().getBoolean("dark", false) ? 0xffb8c2ce : 0xff667085);
+                snippet.setMaxLines(1);
+                details.addView(who);
+                details.addView(snippet);
+                row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
+
+                TextView time = text(when, 11);
+                time.setTextColor(appearance().getBoolean("dark", false) ? 0xffb8c2ce : 0xff667085);
+                row.addView(time);
                 row.setTag(address + " " + preview);
                 row.setOnClickListener(v -> showConversationScreen(address));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                lp.bottomMargin = dp(8);
-                conversationList.addView(row, lp);
+                conversationList.addView(row, new LinearLayout.LayoutParams(-1, -2));
+
                 View divider = new View(this);
-                divider.setBackgroundColor(appearance().getBoolean("dark", false) ? 0xff33404c : 0xffe7ebf0);
-                conversationList.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+                divider.setBackgroundColor(appearance().getBoolean("dark", false) ? 0xff303b48 : 0xffe6e9ef);
+                LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(-1, dp(1));
+                dividerLp.leftMargin = dp(60);
+                conversationList.addView(divider, dividerLp);
             }
             if (latest.isEmpty()) {
                 TextView empty = text("No conversations yet. Tap New message to start.", 15);
