@@ -22,5 +22,9 @@ public class SmsDeliverReceiver extends BroadcastReceiver {
   values.put(Telephony.Sms.READ, 0);
   values.put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_INBOX);
   context.getContentResolver().insert(Telephony.Sms.Inbox.CONTENT_URI, values);
+  Intent refresh = new Intent("com.keebocs.simplemessages.NEW_SMS");
+  refresh.setPackage(context.getPackageName());
+  refresh.putExtra("address", address);
+  context.sendBroadcast(refresh);
  }
 }
