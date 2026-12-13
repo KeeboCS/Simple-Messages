@@ -886,7 +886,10 @@ public class MainActivity extends Activity {
             java.util.ArrayList<PendingIntent> sentIntents = new java.util.ArrayList<>(), deliveryIntents = new java.util.ArrayList<>();
             for (int i = 0; i < parts.size(); i++) {
                 int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                int deliveryFlags = flags;
                 if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+                if (Build.VERSION.SDK_INT >= 31) deliveryFlags |= PendingIntent.FLAG_MUTABLE;
+                else if (Build.VERSION.SDK_INT >= 23) deliveryFlags |= PendingIntent.FLAG_IMMUTABLE;
                 Intent sentResult = new Intent(this, SmsStatusReceiver.class);
                 sentResult.setAction("com.keebocs.simplemessages.beta.SMS_SENT");
                 sentResult.putExtra("receipt_key", key);
@@ -894,7 +897,7 @@ public class MainActivity extends Activity {
                 Intent delivered = new Intent(this, SmsStatusReceiver.class);
                 delivered.setAction("com.keebocs.simplemessages.beta.SMS_DELIVERED");
                 delivered.putExtra("receipt_key", key);
-                deliveryIntents.add(PendingIntent.getBroadcast(this, (int)(sentAt + 1000 + i), delivered, flags));
+                deliveryIntents.add(PendingIntent.getBroadcast(this, (int)(sentAt + 1000 + i), delivered, deliveryFlags));
             }
             if (parts.size() > 1) manager.sendMultipartTextMessage(destination, null, parts, sentIntents, deliveryIntents);
             else manager.sendTextMessage(destination, null, messageText, sentIntents.get(0), deliveryIntents.get(0));
