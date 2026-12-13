@@ -1,7 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.WRITE_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_MMS" />
+    <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
+
     <application
         android:label="Simple Messages Beta"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
@@ -22,6 +28,7 @@
                 <data android:scheme="mmsto" />
             </intent-filter>
         </activity>
+
         <receiver
             android:name=".SmsDeliverReceiver"
             android:permission="android.permission.BROADCAST_SMS"
@@ -30,6 +37,7 @@
                 <action android:name="android.provider.Telephony.SMS_DELIVER" />
             </intent-filter>
         </receiver>
+
         <receiver
             android:name=".MmsDeliverReceiver"
             android:permission="android.permission.BROADCAST_WAP_PUSH"
@@ -39,6 +47,7 @@
                 <data android:mimeType="application/vnd.wap.mms-message" />
             </intent-filter>
         </receiver>
+
         <service
             android:name=".RespondViaMessageService"
             android:permission="android.permission.SEND_RESPOND_VIA_MESSAGE"
