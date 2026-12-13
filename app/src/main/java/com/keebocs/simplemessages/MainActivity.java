@@ -14,6 +14,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Telephony;
 import android.telephony.SmsManager;
+import android.telephony.SubscriptionInfo;
+import android.telephony.SubscriptionManager;
 import android.Manifest;
 import android.graphics.Insets;
 import android.view.WindowInsets;
@@ -23,6 +25,8 @@ import android.widget.*;
 public class MainActivity extends Activity {
     private TextView messages, status;
     private EditText number, body;
+    private Spinner simSelector;
+    private java.util.ArrayList<SubscriptionInfo> activeSims = new java.util.ArrayList<>();
     private static final int REQUEST_DEFAULT_SMS = 100;
     private static final int REQUEST_SMS_PERMISSIONS = 101;
 
@@ -90,11 +94,65 @@ public class MainActivity extends Activity {
         body.setHint("Text message");
         body.setMaxLines(4);
         root.addView(body);
+        TextView simLabel = new TextView(this);
+        simLabel.setText("Send from SIM");
+        root.addView(simLabel);
+        simSelector = new Spinner(this);
+        root.addView(simSelector);
+        refreshSimChoices();
+
         Button send = new Button(this);
         send.setText("Send SMS");
         root.addView(send);
         send.setOnClickListener(v -> sendSms());
         setContentView(root);
+    }
+
+    private void refreshSimChoices() {
+        if (simSelector == null) return;
+        if (Build.VERSION.SDK_INT < 22) return;
+        if (!allowed(Manifest.permission.READ_PHONE_STATE)) {
+            simSelector.setAdapter(new ArrayAdapter<>(this,
+                    android.R.layout.simple_spinner_dropdown_item,
+                    new String[] {"Allow phone permission to choose a SIM"}));
+            return;
+        }
+        try {
+            SubscriptionManager manager = getSystemService(SubscriptionManager.class);
+            activeSims = new java.util.ArrayList<>();
+            if (manager != null) {
+                java.util.List<SubscriptionInfo> listed = manager.getActiveSubscriptionInfoList();
+                if (listed != null) activeSims.addAll(listed);
+            }
+            java.util.ArrayList<String> labels = new java.util.ArrayList<>();
+            for (SubscriptionInfo info : activeSims) {
+                CharSequence name = info.getDisplayName();
+                labels.add((name == null ? "SIM" : name.toString())
+                        + " (slot " + (info.getSimSlotIndex() + 1) + ")");
+            }
+            if (labels.isEmpty()) labels.add("No active SIM found");
+            simSelector.setAdapter(new ArrayAdapter<>(this,
+                    android.R.layout.simple_spinner_dropdown_item, labels));
+            int savedSubId = getPreferences(MODE_PRIVATE).getInt("sms_sub_id", -1);
+            for (int i = 0; i < activeSims.size(); i++) {
+                if (activeSims.get(i).getSubscriptionId() == savedSubId) {
+                    simSelector.setSelection(i);
+                    break;
+                }
+            }
+        } catch (Exception error) {
+            status.setText("Unable to list SIM cards: " + error.getMessage());
+        }
+    }
+
+    private int selectedSmsSubscriptionId() {
+        if (activeSims.size() > 0 && simSelector != null
+                && simSelector.getSelectedItemPosition() < activeSims.size()) {
+            int subId = activeSims.get(simSelector.getSelectedItemPosition()).getSubscriptionId();
+            getPreferences(MODE_PRIVATE).edit().putInt("sms_sub_id", subId).apply();
+            return subId;
+        }
+        return SmsManager.getDefaultSmsSubscriptionId();
     }
 
     private void openSimSettings() {
@@ -146,9 +204,11 @@ public class MainActivity extends Activity {
     private void requestSmsPermissions() {
         if (Build.VERSION.SDK_INT >= 23 && (!allowed(Manifest.permission.READ_SMS)
                 || !allowed(Manifest.permission.RECEIVE_SMS)
-                || !allowed(Manifest.permission.SEND_SMS))) {
+                || !allowed(Manifest.permission.SEND_SMS)
+                || !allowed(Manifest.permission.READ_PHONE_STATE))) {
             requestPermissions(new String[] { Manifest.permission.READ_SMS,
-                    Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS }, REQUEST_SMS_PERMISSIONS);
+                    Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS,
+                    Manifest.permission.READ_PHONE_STATE }, REQUEST_SMS_PERMISSIONS);
         } else {
             loadMessages();
         }
@@ -161,12 +221,13 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(request, permissions, grants);
-        if (request == REQUEST_SMS_PERMISSIONS) loadMessages();
+        if (request == REQUEST_SMS_PERMISSIONS) { refreshSimChoices(); loadMessages(); }
     }
 
     @Override protected void onResume() {
         super.onResume();
         if (messages != null && allowed(Manifest.permission.READ_SMS)) loadMessages();
+        if (simSelector != null) refreshSimChoices();
     }
 
     private void loadMessages() {
@@ -206,7 +267,7 @@ public class MainActivity extends Activity {
                         // On dual-SIM devices, explicitly use Android's selected
                         // default SMS subscription. A generic SmsManager can target
                         // an unset or unintended subscription and fail silently.
-                        int smsSubId = SmsManager.getDefaultSmsSubscriptionId();
+                        int smsSubId = selectedSmsSubscriptionId();
                         if (smsSubId == android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
                             status.setText("No default SIM is selected for SMS. Open Android Settings > SIMs and choose your preferred SMS SIM, then try again.");
                             return;
