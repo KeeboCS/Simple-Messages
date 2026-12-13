@@ -278,13 +278,28 @@ public class MainActivity extends Activity {
 
         simSelector = new Spinner(this);
         simSelector.setMinimumWidth(dp(76));
-        composerRow.addView(simSelector, new LinearLayout.LayoutParams(dp(100), -2));
+        composerRow.addView(simSelector, new LinearLayout.LayoutParams(dp(94), -2));
         refreshSimChoices();
 
         Button send = new Button(this);
-        send.setText("Send");
+        send.setText("➤");
+        send.setTextSize(23);
+        send.setAllCaps(false);
+        send.setTextColor(0xffffffff);
+        send.setGravity(android.view.Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable sendCircle = new android.graphics.drawable.GradientDrawable();
+        sendCircle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        sendCircle.setColor(0xff2864e8);
+        send.setBackground(sendCircle);
+        send.setMinWidth(0);
+        send.setMinimumWidth(dp(48));
+        send.setMinimumHeight(dp(48));
+        send.setPadding(0, 0, 0, 0);
+        send.setContentDescription("Send message");
         send.setOnClickListener(v -> sendSms());
-        composerRow.addView(send);
+        LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(dp(48), dp(48));
+        sendLp.leftMargin = dp(8);
+        composerRow.addView(send, sendLp);
         page.addView(composerRow);
         applyAppearance();
         if (address != null) loadConversation(address);
@@ -350,13 +365,67 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String lastFourForSim(SubscriptionInfo info) {
+        if (info == null || !allowed(Manifest.permission.READ_PHONE_NUMBERS)) return "••••";
+        try {
+            String phone = info.getNumber();
+            if (Build.VERSION.SDK_INT >= 33) {
+                SubscriptionManager manager = getSystemService(SubscriptionManager.class);
+                if (manager != null) {
+                    String current = manager.getPhoneNumber(info.getSubscriptionId());
+                    if (current != null && !current.trim().isEmpty()) phone = current;
+                }
+            }
+            if (phone == null) return "••••";
+            String digits = phone.replaceAll("[^0-9]", "");
+            return digits.length() >= 4 ? "••" + digits.substring(digits.length() - 4) : "••••";
+        } catch (Exception ignored) {
+            return "••••";
+        }
+    }
+
+    private View makeSimCard(SubscriptionInfo info, boolean expanded) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(android.view.Gravity.CENTER);
+        int slot = info == null ? -1 : info.getSimSlotIndex();
+        int accent = slot == 1 ? 0xff0d9488 : 0xff2864e8;
+
+        TextView simIcon = new TextView(this);
+        simIcon.setText("SIM");
+        simIcon.setTextSize(10);
+        simIcon.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        simIcon.setTextColor(accent);
+        simIcon.setGravity(android.view.Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable simShape = new android.graphics.drawable.GradientDrawable();
+        simShape.setColor(0xffedf2ff);
+        simShape.setCornerRadius(dp(5));
+        simShape.setStroke(dp(1), accent);
+        simIcon.setBackground(simShape);
+        card.addView(simIcon, new LinearLayout.LayoutParams(dp(40), dp(27)));
+
+        TextView digits = text(info == null ? "No SIM" : lastFourForSim(info), 11);
+        digits.setGravity(android.view.Gravity.CENTER);
+        digits.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        LinearLayout.LayoutParams digitsLp = new LinearLayout.LayoutParams(-1, -2);
+        digitsLp.topMargin = dp(3);
+        card.addView(digits, digitsLp);
+        if (expanded && info != null) {
+            TextView label = text("SIM " + (slot + 1), 10);
+            label.setGravity(android.view.Gravity.CENTER);
+            card.addView(label);
+        }
+        card.setPadding(dp(3), dp(3), dp(3), dp(3));
+        return card;
+    }
+
     private void refreshSimChoices() {
         if (simSelector == null) return;
         if (Build.VERSION.SDK_INT < 22) return;
         if (!allowed(Manifest.permission.READ_PHONE_STATE)) {
             simSelector.setAdapter(new ArrayAdapter<>(this,
                     android.R.layout.simple_spinner_dropdown_item,
-                    new String[] {"Allow phone permission to choose a SIM"}));
+                    new String[] {"Allow phone permission"}));
             return;
         }
         try {
@@ -366,16 +435,36 @@ public class MainActivity extends Activity {
                 java.util.List<SubscriptionInfo> listed = manager.getActiveSubscriptionInfoList();
                 if (listed != null) activeSims.addAll(listed);
             }
-            java.util.ArrayList<String> labels = new java.util.ArrayList<>();
-            for (SubscriptionInfo info : activeSims) {
-                CharSequence name = info.getDisplayName();
-                labels.add((name == null ? "SIM" : name.toString())
-                        + " (slot " + (info.getSimSlotIndex() + 1) + ")");
-            }
-            if (labels.isEmpty()) labels.add("No active SIM found");
-            simSelector.setAdapter(new ArrayAdapter<>(this,
-                    android.R.layout.simple_spinner_dropdown_item, labels));
-            int savedSubId = getPreferences(MODE_PRIVATE).getInt("sms_sub_id", -1);
+            BaseAdapter adapter = new BaseAdapter() {
+                public int getCount() { return Math.max(1, activeSims.size()); }
+                public Object getItem(int position) { return activeSims.isEmpty() ? null : activeSims.get(position); }
+                public long getItemId(int position) {
+                    SubscriptionInfo item = activeSims.isEmpty() ? null : activeSims.get(position);
+                    return item == null ? -1 : item.getSubscriptionId();
+                }
+                public View getView(int position, View recycled, android.view.ViewGroup parent) {
+                    SubscriptionInfo item = activeSims.isEmpty() ? null : activeSims.get(position);
+                    return makeSimCard(item, false);
+                }
+                public View getDropDownView(int position, View recycled, android.view.ViewGroup parent) {
+                    SubscriptionInfo item = activeSims.isEmpty() ? null : activeSims.get(position);
+                    LinearLayout row = new LinearLayout(MainActivity.this);
+                    row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                    row.setPadding(dp(10), dp(6), dp(10), dp(6));
+                    row.addView(makeSimCard(item, true), new LinearLayout.LayoutParams(dp(76), -2));
+                    if (item != null) {
+                        CharSequence name = item.getDisplayName();
+                        TextView details = text((name == null ? "SIM" : name.toString())
+                                + " · slot " + (item.getSimSlotIndex() + 1), 14);
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                        lp.leftMargin = dp(8);
+                        row.addView(details, lp);
+                    }
+                    return row;
+                }
+            };
+            simSelector.setAdapter(adapter);
+            int savedSubId = getPreferences(MODE_PRIVATE).getInt("sms_sub_id", SmsManager.getDefaultSmsSubscriptionId());
             for (int i = 0; i < activeSims.size(); i++) {
                 if (activeSims.get(i).getSubscriptionId() == savedSubId) {
                     simSelector.setSelection(i);
@@ -585,10 +674,12 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 23 && (!allowed(Manifest.permission.READ_SMS)
                 || !allowed(Manifest.permission.RECEIVE_SMS)
                 || !allowed(Manifest.permission.SEND_SMS)
-                || !allowed(Manifest.permission.READ_PHONE_STATE))) {
+                || !allowed(Manifest.permission.READ_PHONE_STATE)
+                || !allowed(Manifest.permission.READ_PHONE_NUMBERS))) {
             requestPermissions(new String[] { Manifest.permission.READ_SMS,
                     Manifest.permission.RECEIVE_SMS, Manifest.permission.SEND_SMS,
-                    Manifest.permission.READ_PHONE_STATE }, REQUEST_SMS_PERMISSIONS);
+                    Manifest.permission.READ_PHONE_STATE,
+                    Manifest.permission.READ_PHONE_NUMBERS }, REQUEST_SMS_PERMISSIONS);
         } else {
             loadMessages();
         }
