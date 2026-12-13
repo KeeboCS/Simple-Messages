@@ -394,8 +394,11 @@ public class MainActivity extends Activity {
                 bubble.addView(messageText);
 
                 java.text.SimpleDateFormat timeFormat = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault());
-                TextView time = text((sent ? "You · " : "") + timeFormat.format(new java.util.Date(timestamp)) + (sent ? "  ✓" : ""), 10);
-                time.setTextColor(sent ? 0xffe6efff : (appearance().getBoolean("dark", false) ? 0xffc6d0d9 : 0xff586575));
+                String receiptKey = "receipt_" + normalizeConversationAddress(sender) + "_" + timestamp + "_" + Integer.toHexString((content == null ? "" : content).hashCode());
+                int receiptState = appearance().getInt(receiptKey, 0);
+                String ticks = !sent ? "" : (receiptState >= 2 ? "  ✓✓" : (receiptState == 1 ? "  ✓" : "  ◷"));
+                TextView time = text((sent ? "You · " : "") + timeFormat.format(new java.util.Date(timestamp)) + ticks, 10);
+                time.setTextColor(sent && receiptState >= 2 ? 0xff7dd3fc : (sent ? 0xffe6efff : (appearance().getBoolean("dark", false) ? 0xffc6d0d9 : 0xff586575)));
                 time.setGravity(android.view.Gravity.END);
                 bubble.addView(time);
 
@@ -840,61 +843,39 @@ public class MainActivity extends Activity {
     private void sendSms() {
         if (!allowed(Manifest.permission.SEND_SMS)) { requestSmsPermissions(); return; }
         String destination = number.getText().toString().trim();
-        String text = body.getText().toString();
-        if (destination.isEmpty() || text.trim().isEmpty()) {
-            status.setText("Enter a recipient and message first.");
-            return;
-        }
+        String messageText = body.getText().toString();
+        if (destination.isEmpty() || messageText.trim().isEmpty()) { status.setText("Enter a recipient and message first."); return; }
         try {
-                // On dual-SIM devices, explicitly use Android's selected
-                // default SMS subscription. A generic SmsManager can target
-                // an unset or unintended subscription and fail silently.
-                int smsSubId = selectedSmsSubscriptionId();
-                if (smsSubId == android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
-                    status.setText("No default SIM is selected for SMS. Open Android Settings > SIMs and choose your preferred SMS SIM, then try again.");
-                    return;
-        }
-                SmsManager manager = SmsManager.getSmsManagerForSubscriptionId(smsSubId);
-                java.util.ArrayList<String> parts = manager.divideMessage(text);
-                if (parts.size() > 1) {
-                    java.util.ArrayList<PendingIntent> sentIntents = new java.util.ArrayList<>();
-                    for (int i = 0; i < parts.size(); i++) {
-                        Intent sentResult = new Intent(this, SmsStatusReceiver.class);
-                        sentResult.setAction("com.keebocs.simplemessages.beta.SMS_SENT");
-                        sentResult.putExtra("part", i + 1);
-                        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-                        if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
-                        sentIntents.add(PendingIntent.getBroadcast(this, 2000 + i, sentResult, flags));
-                    }
-                    manager.sendMultipartTextMessage(destination, null, parts, sentIntents, null);
-                } else {
-                    Intent sentResult = new Intent(this, SmsStatusReceiver.class);
-                    sentResult.setAction("com.keebocs.simplemessages.beta.SMS_SENT");
-                    int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-                    if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
-                    PendingIntent sentIntent = PendingIntent.getBroadcast(this, 2000, sentResult, flags);
-                    manager.sendTextMessage(destination, null, text, sentIntent, null);
-                }
-                ContentValues sent = new ContentValues();
-                sent.put(Telephony.Sms.ADDRESS, destination);
-                sent.put(Telephony.Sms.BODY, text);
-                sent.put(Telephony.Sms.DATE, System.currentTimeMillis());
-                sent.put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT);
-                getContentResolver().insert(Telephony.Sms.Sent.CONTENT_URI, sent);
-                // Keep transient send feedback out of the conversation layout.
-                // The sent-status BroadcastReceiver reports the carrier callback separately.
-                status.setText("");
-                Toast.makeText(this, "SMS submitted. Waiting for carrier confirmation.", Toast.LENGTH_SHORT).show();
-                body.setText("");
-                // Dismiss the on-screen keyboard after sending, as requested.
-                android.view.inputmethod.InputMethodManager keyboard =
-                        (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-                if (keyboard != null && body.getWindowToken() != null) {
-                    keyboard.hideSoftInputFromWindow(body.getWindowToken(), 0);
-                }
-                body.clearFocus();
-            } catch (Exception error) {
-                status.setText("Could not submit SMS: " + error.getMessage());
+            int smsSubId = selectedSmsSubscriptionId();
+            if (smsSubId == android.telephony.SubscriptionManager.INVALID_SUBSCRIPTION_ID) { status.setText("Choose an active SIM before sending."); return; }
+            long sentAt = System.currentTimeMillis();
+            String key = "receipt_" + normalizeConversationAddress(destination) + "_" + sentAt + "_" + Integer.toHexString(messageText.hashCode());
+            SmsManager manager = SmsManager.getSmsManagerForSubscriptionId(smsSubId);
+            java.util.ArrayList<String> parts = manager.divideMessage(messageText);
+            java.util.ArrayList<PendingIntent> sentIntents = new java.util.ArrayList<>(), deliveryIntents = new java.util.ArrayList<>();
+            for (int i = 0; i < parts.size(); i++) {
+                int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                if (Build.VERSION.SDK_INT >= 23) flags |= PendingIntent.FLAG_IMMUTABLE;
+                Intent sentResult = new Intent(this, SmsStatusReceiver.class);
+                sentResult.setAction("com.keebocs.simplemessages.beta.SMS_SENT");
+                sentResult.putExtra("receipt_key", key);
+                sentIntents.add(PendingIntent.getBroadcast(this, (int)(sentAt + i), sentResult, flags));
+                Intent delivered = new Intent(this, SmsStatusReceiver.class);
+                delivered.setAction("com.keebocs.simplemessages.beta.SMS_DELIVERED");
+                delivered.putExtra("receipt_key", key);
+                deliveryIntents.add(PendingIntent.getBroadcast(this, (int)(sentAt + 1000 + i), delivered, flags));
             }
-        }
+            if (parts.size() > 1) manager.sendMultipartTextMessage(destination, null, parts, sentIntents, deliveryIntents);
+            else manager.sendTextMessage(destination, null, messageText, sentIntents.get(0), deliveryIntents.get(0));
+            ContentValues sent = new ContentValues();
+            sent.put(Telephony.Sms.ADDRESS, destination); sent.put(Telephony.Sms.BODY, messageText);
+            sent.put(Telephony.Sms.DATE, sentAt); sent.put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT);
+            getContentResolver().insert(Telephony.Sms.Sent.CONTENT_URI, sent);
+            status.setText(""); body.setText(""); loadConversation(destination);
+            android.view.inputmethod.InputMethodManager keyboard = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (keyboard != null && body.getWindowToken() != null) keyboard.hideSoftInputFromWindow(body.getWindowToken(), 0);
+            body.clearFocus();
+        } catch (Exception error) { status.setText("Could not submit SMS: " + error.getMessage()); }
     }
+}
+}
