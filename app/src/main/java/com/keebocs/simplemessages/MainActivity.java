@@ -211,8 +211,9 @@ public class MainActivity extends Activity {
                         sent.put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_SENT);
                         getContentResolver().insert(Telephony.Sms.Sent.CONTENT_URI, sent);
                         status.setText("SMS submitted to Android. Waiting for carrier send confirmation...");
+                        // Keep the sending status visible. loadMessages() also updates
+                        // the status label, which previously hid the send result immediately.
                         body.setText("");
-                        loadMessages();
                     } catch (Exception error) {
                         status.setText("Could not submit SMS: " + error.getMessage());
                     }
