@@ -166,6 +166,134 @@ public class MainActivity extends Activity {
         return SmsManager.getDefaultSmsSubscriptionId();
     }
 
+    private void chooseDocument(String mime, int request) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.setType(mime);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        try { startActivityForResult(intent, request); }
+        catch (Exception e) { Toast.makeText(this, "File picker unavailable", Toast.LENGTH_SHORT).show(); }
+    }
+
+    private void showSettings() {
+        String[] choices = {"Light / dark theme", "Font style", "Import TTF / OTF font", "Font size", "Bold / regular", "Choose background photo", "Background: full / half screen", "Remove background photo", "SIM & SMS settings"};
+        new AlertDialog.Builder(this).setTitle("Settings").setItems(choices, (dialog, which) -> {
+            switch (which) {
+                case 0:
+                    new AlertDialog.Builder(this).setTitle("Theme").setItems(new String[]{"Light", "Dark"}, (d, selected) -> {
+                        appearance().edit().putBoolean("dark", selected == 1).apply();
+                        recreate();
+                    }).show();
+                    break;
+                case 1:
+                    String[] fonts = {"System default", "Modern", "Classic", "Rounded", "Handwritten", "Monospace", "Custom"};
+                    new AlertDialog.Builder(this).setTitle("Font style").setItems(fonts, (d, selected) -> {
+                        appearance().edit().putString("font", fonts[selected]).apply();
+                        applyAppearance();
+                    }).show();
+                    break;
+                case 2: chooseDocument("*/*", PICK_FONT); break;
+                case 3:
+                    SeekBar size = new SeekBar(this);
+                    size.setMax(20);
+                    size.setProgress(appearance().getInt("font_size", 16) - 12);
+                    new AlertDialog.Builder(this).setTitle("Font size: 12–32 sp").setView(size)
+                            .setPositiveButton("Apply", (d, selected) -> {
+                                appearance().edit().putInt("font_size", size.getProgress() + 12).apply();
+                                applyAppearance();
+                            }).setNegativeButton("Cancel", null).show();
+                    break;
+                case 4:
+                    appearance().edit().putBoolean("bold", !appearance().getBoolean("bold", false)).apply();
+                    applyAppearance();
+                    break;
+                case 5: chooseDocument("image/*", PICK_BACKGROUND); break;
+                case 6:
+                    new AlertDialog.Builder(this).setTitle("Photo background")
+                            .setItems(new String[]{"Full screen", "Half screen"}, (d, selected) -> {
+                                appearance().edit().putString("background_mode", selected == 0 ? "full" : "half").apply();
+                                applyAppearance();
+                            }).show();
+                    break;
+                case 7:
+                    appearance().edit().remove("background_mode").apply();
+                    deleteFile("message_background");
+                    applyAppearance();
+                    break;
+                case 8: openSimSettings(); break;
+            }
+        }).setNegativeButton("Close", null).show();
+    }
+
+    private void applyAppearance() {
+        if (messages == null || body == null) return;
+        boolean dark = appearance().getBoolean("dark", false);
+        int foreground = dark ? 0xfff4f4f4 : 0xff202124;
+        int size = appearance().getInt("font_size", 16);
+        String font = appearance().getString("font", "System default");
+        android.graphics.Typeface face = android.graphics.Typeface.DEFAULT;
+        if ("Modern".equals(font)) face = android.graphics.Typeface.create("sans-serif-light", 0);
+        else if ("Classic".equals(font)) face = android.graphics.Typeface.SERIF;
+        else if ("Rounded".equals(font)) face = android.graphics.Typeface.create("sans-serif-rounded", 0);
+        else if ("Handwritten".equals(font)) face = android.graphics.Typeface.create("casual", 0);
+        else if ("Monospace".equals(font)) face = android.graphics.Typeface.MONOSPACE;
+        else if ("Custom".equals(font)) {
+            try { face = android.graphics.Typeface.createFromFile(new java.io.File(getFilesDir(), "custom_font.ttf")); }
+            catch (Exception ignored) {}
+        }
+        int style = appearance().getBoolean("bold", false) ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL;
+        messages.setTextColor(foreground);
+        messages.setTextSize(size);
+        messages.setTypeface(face, style);
+        body.setTextColor(foreground);
+        body.setTextSize(size);
+        body.setTypeface(face, style);
+        if (rootLayout != null) rootLayout.setBackgroundColor(dark ? 0xff121212 : 0xfffafafa);
+        if (messageScroll != null) messageScroll.setBackgroundColor(dark ? 0xff1d1d1d : 0xffffffff);
+        try {
+            java.io.File photo = new java.io.File(getFilesDir(), "message_background");
+            if (photo.exists()) {
+                android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeFile(photo.getAbsolutePath());
+                if (bitmap != null) {
+                    android.graphics.drawable.BitmapDrawable drawable = new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+                    drawable.setGravity(android.view.Gravity.FILL);
+                    if ("half".equals(appearance().getString("background_mode", "full"))) messageScroll.setBackground(drawable);
+                    else rootLayout.setBackground(drawable);
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == REQUEST_DEFAULT_SMS) requestSmsPermissions();
+        if (result == RESULT_OK && data != null && data.getData() != null
+                && (request == PICK_BACKGROUND || request == PICK_FONT)) {
+            try {
+                String filename = request == PICK_BACKGROUND ? "message_background" : "custom_font.ttf";
+                java.io.File target = new java.io.File(getFilesDir(), filename);
+                try (java.io.InputStream input = getContentResolver().openInputStream(data.getData());
+                     java.io.OutputStream output = new java.io.FileOutputStream(target)) {
+                    if (input == null) throw new java.io.IOException("Unable to open file");
+                    byte[] buffer = new byte[8192];
+                    long total = 0;
+                    int count;
+                    while ((count = input.read(buffer)) != -1) {
+                        total += count;
+                        if (total > 25L * 1024L * 1024L) throw new java.io.IOException("File exceeds 25 MB");
+                        output.write(buffer, 0, count);
+                    }
+                }
+                if (request == PICK_FONT) {
+                    android.graphics.Typeface.createFromFile(target);
+                    appearance().edit().putString("font", "Custom").apply();
+                }
+                applyAppearance();
+            } catch (Exception e) {
+                Toast.makeText(this, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
     private void openSimSettings() {
         // Jump directly to Android's SIM settings so the user does not need
         // to navigate through the Settings menus to choose the SMS SIM.
