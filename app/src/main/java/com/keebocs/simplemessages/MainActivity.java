@@ -56,79 +56,171 @@ public class MainActivity extends Activity {
         handleComposeIntent(intent);
     }
 
-    private void buildScreen() {
-        LinearLayout root = new LinearLayout(this);
-        rootLayout = root;
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(24, 24, 24, 24);
-        // Android 15 enforces edge-to-edge for apps targeting SDK 35.
-        // Keep the composer and Send button clear of the system navigation bar
-        // (and the keyboard) on devices using three-button navigation.
-        root.setOnApplyWindowInsetsListener((view, windowInsets) -> {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Insets systemInsets = windowInsets.getInsets(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
-                root.setPadding(24, 24 + systemInsets.top, 24,
-                        24 + Math.max(systemInsets.bottom, 0));
-            } else {
-                root.setPadding(24, 24 + windowInsets.getSystemWindowInsetTop(),
-                        24, 24 + windowInsets.getSystemWindowInsetBottom());
-            }
-            return windowInsets;
-        });
-        TextView title = new TextView(this);
-        title.setText("Simple Messages Beta");
-        title.setTextSize(24);
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        Button settings = new Button(this);
-        settings.setText("Settings");
-        settings.setOnClickListener(v -> showSettings());
-        header.addView(settings);
-        root.addView(header);
-        status = new TextView(this);
-        root.addView(status);
-        Button refresh = new Button(this);
-        refresh.setText("Refresh messages");
-        root.addView(refresh);
-        refresh.setOnClickListener(v -> loadMessages());
+    private String currentAddress = null;
+    private LinearLayout page;
+    private LinearLayout conversationList;
+    private boolean composingNew = false;
 
-        Button simSettings = new Button(this);
-        simSettings.setText("SIM & SMS Settings");
-        root.addView(simSettings);
-        simSettings.setOnClickListener(v -> openSimSettings());
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private TextView text(String value, float size) {
+        TextView v = new TextView(this);
+        v.setText(value);
+        v.setTextSize(size);
+        v.setTextColor(appearance().getBoolean("dark", false) ? 0xfff4f4f4 : 0xff202124);
+        return v;
+    }
+
+    private void buildScreen() {
+        showHomeScreen();
+    }
+
+    private void basePage(String titleText, boolean showBack) {
+        page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(16), dp(12), dp(16), dp(12));
+        page.setBackgroundColor(appearance().getBoolean("dark", false) ? 0xff101820 : 0xfff4f6fa);
+        rootLayout = page;
+
+        LinearLayout toolbar = new LinearLayout(this);
+        toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        if (showBack) {
+            Button back = new Button(this);
+            back.setText("‹");
+            back.setTextSize(26);
+            back.setOnClickListener(v -> showHomeScreen());
+            toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        }
+        TextView title = text(titleText, 23);
+        title.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        toolbar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        Button settings = new Button(this);
+        settings.setText("⚙");
+        settings.setOnClickListener(v -> showSettings());
+        toolbar.addView(settings);
+        page.addView(toolbar);
+        status = text("", 12);
+        page.addView(status);
+        setContentView(page);
+    }
+
+    private void showHomeScreen() {
+        currentAddress = null;
+        composingNew = false;
+        basePage("Messages", false);
+
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint("Search conversations");
+        page.addView(search);
+
         ScrollView scroll = new ScrollView(this);
-        messageScroll = scroll;
+        conversationList = new LinearLayout(this);
+        conversationList.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(conversationList);
+        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        Button newMessage = new Button(this);
+        newMessage.setText("+  New message");
+        newMessage.setOnClickListener(v -> showConversationScreen(null));
+        page.addView(newMessage);
+
+        LinearLayout nav = new LinearLayout(this);
+        nav.setGravity(android.view.Gravity.CENTER);
+        TextView messagesTab = text("Messages", 14);
+        TextView contactsTab = text("Contacts", 14);
+        TextView settingsTab = text("Settings", 14);
+        messagesTab.setPadding(dp(18), dp(12), dp(18), dp(12));
+        contactsTab.setPadding(dp(18), dp(12), dp(18), dp(12));
+        settingsTab.setPadding(dp(18), dp(12), dp(18), dp(12));
+        contactsTab.setOnClickListener(v -> Toast.makeText(this, "Contacts view is coming in a later beta.", Toast.LENGTH_SHORT).show());
+        settingsTab.setOnClickListener(v -> showSettings());
+        nav.addView(messagesTab); nav.addView(contactsTab); nav.addView(settingsTab);
+        page.addView(nav);
+
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int st, int count, int after) {}
+            public void onTextChanged(CharSequence s, int st, int before, int count) { filterConversationRows(s.toString()); }
+            public void afterTextChanged(android.text.Editable e) {}
+        });
+        loadMessages();
+    }
+
+    private void filterConversationRows(String query) {
+        if (conversationList == null) return;
+        String q = query == null ? "" : query.toLowerCase();
+        for (int i = 0; i < conversationList.getChildCount(); i++) {
+            View row = conversationList.getChildAt(i);
+            Object tag = row.getTag();
+            row.setVisibility(tag != null && tag.toString().toLowerCase().contains(q) ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private void showConversationScreen(String address) {
+        currentAddress = address;
+        composingNew = address == null;
+        basePage(address == null ? "New message" : address, true);
+
+        if (address == null) {
+            number = new EditText(this);
+            number.setHint("To: phone number");
+            number.setInputType(3);
+            page.addView(number);
+        } else {
+            number = new EditText(this);
+            number.setVisibility(View.GONE);
+            number.setText(address);
+            page.addView(number);
+        }
+
+        ScrollView chatScroll = new ScrollView(this);
         messages = new TextView(this);
         messages.setTextIsSelectable(true);
-        scroll.addView(messages);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        number = new EditText(this);
-        number.setHint("Recipient phone number");
-        number.setInputType(3);
-        root.addView(number);
+        messages.setPadding(dp(8), dp(12), dp(8), dp(12));
+        chatScroll.addView(messages);
+        page.addView(chatScroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout composerRow = new LinearLayout(this);
+        composerRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         body = new EditText(this);
-        body.setHint("Text message");
+        body.setHint("Message");
         body.setSingleLine(false);
         body.setMinLines(1);
         body.setMaxLines(8);
         body.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        body.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
-        root.addView(body);
-        TextView simLabel = new TextView(this);
-        simLabel.setText("Send from SIM");
-        root.addView(simLabel);
+        composerRow.addView(body, new LinearLayout.LayoutParams(0, -2, 1));
+
         simSelector = new Spinner(this);
-        root.addView(simSelector);
+        simSelector.setMinimumWidth(dp(76));
+        composerRow.addView(simSelector, new LinearLayout.LayoutParams(dp(100), -2));
         refreshSimChoices();
 
         Button send = new Button(this);
-        send.setText("Send SMS");
-        root.addView(send);
+        send.setText("Send");
         send.setOnClickListener(v -> sendSms());
-        setContentView(root);
+        composerRow.addView(send);
+        page.addView(composerRow);
         applyAppearance();
+        if (address != null) loadConversation(address);
+    }
+
+    private void loadConversation(String address) {
+        if (messages == null || !allowed(Manifest.permission.READ_SMS)) return;
+        try (Cursor cursor = getContentResolver().query(Telephony.Sms.CONTENT_URI,
+                new String[]{"address","body","type","date"}, "address = ?",
+                new String[]{address}, "date ASC")) {
+            StringBuilder out = new StringBuilder();
+            if (cursor != null) while (cursor.moveToNext()) {
+                boolean sent = cursor.getInt(2) == Telephony.Sms.MESSAGE_TYPE_SENT;
+                out.append(sent ? "                         You\n" : address + "\n");
+                out.append(sent ? "   " : "  ").append(cursor.getString(1)).append("\n\n");
+            }
+            messages.setText(out.length() == 0 ? "No messages yet. Send the first message below." : out.toString());
+        } catch (Exception e) {
+            status.setText("Unable to load conversation: " + e.getMessage());
+        }
     }
 
     private void refreshSimChoices() {
@@ -388,20 +480,52 @@ public class MainActivity extends Activity {
 
     private void loadMessages() {
         if (!allowed(Manifest.permission.READ_SMS)) {
-            status.setText("SMS read permission is required.");
+            if (status != null) status.setText("SMS read permission is required.");
             return;
         }
+        if (currentAddress != null) {
+            loadConversation(currentAddress);
+            return;
+        }
+        if (conversationList == null) return;
+        conversationList.removeAllViews();
+        java.util.LinkedHashMap<String, String[]> latest = new java.util.LinkedHashMap<>();
         try (Cursor cursor = getContentResolver().query(Telephony.Sms.CONTENT_URI,
-                new String[] { "address", "body", "type", "date" }, null, null, "date DESC")) {
-            StringBuilder output = new StringBuilder();
-            int count = 0;
-            if (cursor != null) while (count++ < 100 && cursor.moveToNext()) {
-                output.append(cursor.getInt(2) == Telephony.Sms.MESSAGE_TYPE_SENT ? "To: " : "From: ")
-                        .append(cursor.getString(0)).append("\n")
-                        .append(cursor.getString(1)).append("\n\n");
+                new String[]{"address","body","date"}, null, null, "date DESC")) {
+            if (cursor != null) {
+                while (cursor.moveToNext() && latest.size() < 250) {
+                    String address = cursor.getString(0);
+                    if (address != null && !latest.containsKey(address))
+                        latest.put(address, new String[]{cursor.getString(1), cursor.getString(2)});
+                }
             }
-            messages.setText(output.length() == 0 ? "No SMS messages yet." : output.toString());
-            status.setText("SMS inbox preview. MMS is not implemented in this beta build yet.");
+            for (java.util.Map.Entry<String,String[]> entry : latest.entrySet()) {
+                final String address = entry.getKey();
+                String preview = entry.getValue()[0] == null ? "" : entry.getValue()[0];
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.VERTICAL);
+                row.setPadding(dp(14), dp(13), dp(14), dp(13));
+                row.setBackgroundColor(appearance().getBoolean("dark", false) ? 0xff1b2733 : 0xffffffff);
+                TextView who = text(address, 16);
+                who.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+                TextView snippet = text(preview, 14);
+                snippet.setMaxLines(2);
+                row.addView(who); row.addView(snippet);
+                row.setTag(address + " " + preview);
+                row.setOnClickListener(v -> showConversationScreen(address));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                lp.bottomMargin = dp(8);
+                conversationList.addView(row, lp);
+                View divider = new View(this);
+                divider.setBackgroundColor(appearance().getBoolean("dark", false) ? 0xff33404c : 0xffe7ebf0);
+                conversationList.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+            }
+            if (latest.isEmpty()) {
+                TextView empty = text("No conversations yet. Tap New message to start.", 15);
+                empty.setPadding(dp(16), dp(24), dp(16), dp(24));
+                conversationList.addView(empty);
+            }
+            status.setText("");
         } catch (Exception error) {
             status.setText("Unable to read SMS messages: " + error.getMessage());
         }
