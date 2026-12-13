@@ -304,37 +304,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void applyAppearance() {
-        if (messages == null || body == null) return;
-        boolean dark = appearance().getBoolean("dark", false);
-        int fg = dark ? 0xfff4f4f4 : 0xff202124;
-        int size = appearance().getInt("font_size", 16);
-        String font = appearance().getString("font", "System default");
-        android.graphics.Typeface face = android.graphics.Typeface.DEFAULT;
-        if ("Modern".equals(font)) face = android.graphics.Typeface.create("sans-serif-light", 0);
-        else if ("Classic".equals(font)) face = android.graphics.Typeface.SERIF;
-        else if ("Rounded".equals(font)) face = android.graphics.Typeface.create("sans-serif-rounded", 0);
-        else if ("Handwritten".equals(font)) face = android.graphics.Typeface.create("casual", 0);
-        else if ("Monospace".equals(font)) face = android.graphics.Typeface.MONOSPACE;
-        else if ("Custom".equals(font)) { try { face = android.graphics.Typeface.createFromFile(new java.io.File(getFilesDir(), "custom_font.ttf")); } catch (Exception ignored) {} }
-        int style = appearance().getBoolean("bold", false) ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL;
-        messages.setTextColor(fg); messages.setTextSize(size); messages.setTypeface(face, style);
-        body.setTextColor(fg); body.setTextSize(size); body.setTypeface(face, style);
-        rootLayout.setBackgroundColor(dark ? 0xff121212 : 0xfffafafa);
-        messageScroll.setBackgroundColor(dark ? 0xff1d1d1d : 0xffffffff);
-        try {
-            java.io.File photo = new java.io.File(getFilesDir(), "message_background");
-            if (photo.exists()) {
-                android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeFile(photo.getAbsolutePath());
-                if (bm != null) {
-                    android.graphics.drawable.BitmapDrawable bg = new android.graphics.drawable.BitmapDrawable(getResources(), bm);
-                    bg.setGravity(android.view.Gravity.FILL);
-                    if ("half".equals(appearance().getString("background_mode", "full"))) messageScroll.setBackground(bg);
-                    else rootLayout.setBackground(bg);
-                }
-            }
-        } catch (Exception ignored) {}
-    }
+    
 
     private void openSimSettings() {
         // Jump directly to Android's SIM settings so the user does not need
@@ -395,36 +365,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    @Override protected void onActivityResult(int request, int result, Intent data) {
-        super.onActivityResult(request, result, data);
-        if (request == REQUEST_DEFAULT_SMS) requestSmsPermissions();
-        if (result == RESULT_OK && data != null && data.getData() != null
-                && (request == PICK_BACKGROUND || request == PICK_FONT)) {
-            try {
-                String filename = request == PICK_BACKGROUND ? "message_background" : "custom_font.ttf";
-                java.io.File target = new java.io.File(getFilesDir(), filename);
-                try (java.io.InputStream input = getContentResolver().openInputStream(data.getData());
-                     java.io.OutputStream output = new java.io.FileOutputStream(target)) {
-                    if (input == null) throw new java.io.IOException("Unable to open selected file");
-                    byte[] buffer = new byte[8192];
-                    long total = 0;
-                    int count;
-                    while ((count = input.read(buffer)) != -1) {
-                        total += count;
-                        if (total > 25L * 1024L * 1024L) throw new java.io.IOException("File exceeds 25 MB");
-                        output.write(buffer, 0, count);
-                    }
-                }
-                if (request == PICK_FONT) {
-                    android.graphics.Typeface.createFromFile(target);
-                    appearance().edit().putString("font", "Custom").apply();
-                }
-                applyAppearance();
-            } catch (Exception e) {
-                Toast.makeText(this, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
-            }
-        }
-    }
+    @Override 
 
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(request, permissions, grants);
