@@ -23,7 +23,8 @@ import android.view.View;
 import android.widget.*;
 
 public class MainActivity extends Activity {
-    private TextView messages, status;
+    private LinearLayout messages;
+    private TextView status;
     private EditText number, body;
     private Spinner simSelector;
     private LinearLayout rootLayout;
@@ -191,10 +192,12 @@ public class MainActivity extends Activity {
         }
 
         ScrollView chatScroll = new ScrollView(this);
-        messages = new TextView(this);
-        messages.setTextIsSelectable(true);
-        messages.setPadding(dp(8), dp(12), dp(8), dp(12));
-        chatScroll.addView(messages);
+        messageScroll = chatScroll;
+        chatScroll.setFillViewport(true);
+        messages = new LinearLayout(this);
+        messages.setOrientation(LinearLayout.VERTICAL);
+        messages.setPadding(dp(10), dp(14), dp(10), dp(14));
+        chatScroll.addView(messages, new ScrollView.LayoutParams(-1, -2));
         page.addView(chatScroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout composerRow = new LinearLayout(this);
@@ -221,18 +224,61 @@ public class MainActivity extends Activity {
         if (address != null) loadConversation(address);
     }
 
+    private android.graphics.drawable.GradientDrawable bubbleBackground(int color) {
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(18));
+        return bg;
+    }
+
     private void loadConversation(String address) {
         if (messages == null || !allowed(Manifest.permission.READ_SMS)) return;
+        messages.removeAllViews();
+        int outgoing = appearance().getBoolean("dark", false) ? 0xff245b89 : 0xffcfe8ff;
+        int incoming = appearance().getBoolean("dark", false) ? 0xff263746 : 0xffffffff;
         try (Cursor cursor = getContentResolver().query(Telephony.Sms.CONTENT_URI,
-                new String[]{"address","body","type","date"}, "address = ?",
-                new String[]{address}, "date ASC")) {
-            StringBuilder out = new StringBuilder();
+                new String[]{"address","body","type","date"}, null, null, "date ASC")) {
+            boolean found = false;
             if (cursor != null) while (cursor.moveToNext()) {
+                String sender = cursor.getString(0);
+                if (!normalizeConversationAddress(sender).equals(normalizeConversationAddress(address))) continue;
+                found = true;
                 boolean sent = cursor.getInt(2) == Telephony.Sms.MESSAGE_TYPE_SENT;
-                out.append(sent ? "                         You\n" : address + "\n");
-                out.append(sent ? "   " : "  ").append(cursor.getString(1)).append("\n\n");
+                String content = cursor.getString(1);
+                long timestamp = cursor.getLong(3);
+
+                LinearLayout line = new LinearLayout(this);
+                line.setGravity(sent ? android.view.Gravity.END : android.view.Gravity.START);
+                line.setPadding(0, dp(3), 0, dp(3));
+
+                LinearLayout bubble = new LinearLayout(this);
+                bubble.setOrientation(LinearLayout.VERTICAL);
+                bubble.setPadding(dp(13), dp(9), dp(13), dp(8));
+                bubble.setBackground(bubbleBackground(sent ? outgoing : incoming));
+
+                TextView messageText = text(content == null ? "" : content, appearance().getInt("font_size", 16));
+                messageText.setTextColor(appearance().getBoolean("dark", false) ? 0xfff5f7fa : 0xff18212b);
+                messageText.setTypeface(android.graphics.Typeface.DEFAULT,
+                        appearance().getBoolean("bold", false) ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                bubble.addView(messageText);
+
+                java.text.SimpleDateFormat timeFormat = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault());
+                TextView time = text((sent ? "You · " : "") + timeFormat.format(new java.util.Date(timestamp)), 10);
+                time.setTextColor(appearance().getBoolean("dark", false) ? 0xffc6d0d9 : 0xff586575);
+                time.setGravity(android.view.Gravity.END);
+                bubble.addView(time);
+
+                int maxWidth = (int)(getResources().getDisplayMetrics().widthPixels * 0.78f);
+                line.addView(bubble, new LinearLayout.LayoutParams(Math.min(maxWidth, dp(320)), -2));
+                messages.addView(line, new LinearLayout.LayoutParams(-1, -2));
             }
-            messages.setText(out.length() == 0 ? "No messages yet. Send the first message below." : out.toString());
+            if (!found) {
+                TextView empty = text("No messages yet. Send the first message below.", 14);
+                empty.setGravity(android.view.Gravity.CENTER);
+                empty.setPadding(dp(12), dp(24), dp(12), dp(24));
+                messages.addView(empty);
+            }
+            if (messageScroll != null) messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN));
         } catch (Exception e) {
             status.setText("Unable to load conversation: " + e.getMessage());
         }
@@ -344,7 +390,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyAppearance() {
-        if (messages == null || body == null) return;
+        if (body == null) return;
         boolean dark = appearance().getBoolean("dark", false);
         int foreground = dark ? 0xfff4f4f4 : 0xff202124;
         int size = appearance().getInt("font_size", 16);
@@ -360,14 +406,14 @@ public class MainActivity extends Activity {
             catch (Exception ignored) {}
         }
         int style = appearance().getBoolean("bold", false) ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL;
-        messages.setTextColor(foreground);
-        messages.setTextSize(size);
-        messages.setTypeface(face, style);
+
+
+
         body.setTextColor(foreground);
         body.setTextSize(size);
         body.setTypeface(face, style);
         if (rootLayout != null) rootLayout.setBackgroundColor(dark ? 0xff121212 : 0xfffafafa);
-        if (messageScroll != null) messageScroll.setBackgroundColor(dark ? 0xff1d1d1d : 0xffffffff);
+        if (messageScroll != null) messageScroll.setBackgroundColor(dark ? 0xff101820 : 0xffeef2f7);
         try {
             java.io.File photo = new java.io.File(getFilesDir(), "message_background");
             if (photo.exists()) {
