@@ -749,6 +749,13 @@ public class MainActivity extends Activity {
                         status.setText("");
                         Toast.makeText(this, "SMS submitted. Waiting for carrier confirmation.", Toast.LENGTH_SHORT).show();
                         body.setText("");
+                        // Dismiss the on-screen keyboard after sending, as requested.
+                        android.view.inputmethod.InputMethodManager keyboard =
+                                (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                        if (keyboard != null && body.getWindowToken() != null) {
+                            keyboard.hideSoftInputFromWindow(body.getWindowToken(), 0);
+                        }
+                        body.clearFocus();
                     } catch (Exception error) {
                         status.setText("Could not submit SMS: " + error.getMessage());
                     }
