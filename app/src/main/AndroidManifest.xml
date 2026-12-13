@@ -30,6 +30,10 @@
         </activity>
 
         <receiver
+            android:name="com.keebocs.simplemessages.SmsStatusReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name="com.keebocs.simplemessages.SmsDeliverReceiver"
             android:permission="android.permission.BROADCAST_SMS"
             android:exported="true">
