@@ -365,8 +365,9 @@ public class MainActivity extends Activity {
     private void loadConversation(String address) {
         if (messages == null || !allowed(Manifest.permission.READ_SMS)) return;
         messages.removeAllViews();
-        int outgoing = 0xff2864e8;
-        int incoming = appearance().getBoolean("dark", false) ? 0xff263746 : 0xffffffff;
+        int outgoing = appearance().getInt("bubble_outgoing", 0xff2864e8);
+        int incoming = appearance().getInt("bubble_incoming",
+                appearance().getBoolean("dark", false) ? 0xff263746 : 0xffffffff);
         try (Cursor cursor = getContentResolver().query(Telephony.Sms.CONTENT_URI,
                 new String[]{"address","body","type","date"}, null, null, "date ASC")) {
             boolean found = false;
@@ -389,7 +390,7 @@ public class MainActivity extends Activity {
 
                 TextView messageText = text(content == null ? "" : content, appearance().getInt("font_size", 16));
                 messageText.setTextColor(sent ? 0xffffffff : (appearance().getBoolean("dark", false) ? 0xfff5f7fa : 0xff18212b));
-                messageText.setTypeface(android.graphics.Typeface.DEFAULT,
+                messageText.setTypeface(selectedMessageTypeface(),
                         appearance().getBoolean("bold", false) ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
                 bubble.addView(messageText);
 
@@ -547,8 +548,36 @@ public class MainActivity extends Activity {
         catch (Exception e) { Toast.makeText(this, "File picker unavailable", Toast.LENGTH_SHORT).show(); }
     }
 
+
+    private android.graphics.Typeface selectedMessageTypeface() {
+        String font = appearance().getString("font", "System default");
+        if ("Modern".equals(font)) return android.graphics.Typeface.create("sans-serif-light", 0);
+        if ("Classic".equals(font)) return android.graphics.Typeface.SERIF;
+        if ("Rounded".equals(font)) return android.graphics.Typeface.create("sans-serif-rounded", 0);
+        if ("Handwritten".equals(font)) return android.graphics.Typeface.create("casual", 0);
+        if ("Monospace".equals(font)) return android.graphics.Typeface.MONOSPACE;
+        if ("Custom".equals(font)) {
+            try { return android.graphics.Typeface.createFromFile(new java.io.File(getFilesDir(), "custom_font.ttf")); }
+            catch (Exception ignored) { }
+        }
+        return android.graphics.Typeface.DEFAULT;
+    }
+
+    private void chooseBubbleColor(boolean outgoing) {
+        String[] names = {"Default blue", "Sky blue", "Teal", "Purple", "Rose", "Slate", "Green"};
+        int[] colors = {0xff2864e8, 0xff1687d9, 0xff0d9488, 0xff7654c8, 0xffd14f78, 0xff526273, 0xff238653};
+        new AlertDialog.Builder(this)
+                .setTitle(outgoing ? "Outgoing bubble color" : "Incoming bubble color")
+                .setItems(names, (dialog, which) -> {
+                    int selected = colors[which];
+                    if (!outgoing && which == 0) selected = appearance().getBoolean("dark", false) ? 0xff263746 : 0xffffffff;
+                    appearance().edit().putInt(outgoing ? "bubble_outgoing" : "bubble_incoming", selected).apply();
+                    if (currentAddress != null) loadConversation(currentAddress);
+                }).setNegativeButton("Cancel", null).show();
+    }
+
     private void showSettings() {
-        String[] choices = {"Light / dark theme", "Font style", "Import TTF / OTF font", "Font size", "Bold / regular", "Choose background photo", "Background: full / half screen", "Remove background photo", "SIM & SMS settings"};
+        String[] choices = {"Light / dark theme", "Font style", "Import TTF / OTF font", "Font size", "Bold / regular", "Choose background photo", "Background: full / half screen", "Remove background photo", "SIM & SMS settings", "Outgoing bubble color", "Incoming bubble color"};
         new AlertDialog.Builder(this).setTitle("Settings").setItems(choices, (dialog, which) -> {
             switch (which) {
                 case 0:
@@ -593,6 +622,8 @@ public class MainActivity extends Activity {
                     applyAppearance();
                     break;
                 case 8: openSimSettings(); break;
+                case 9: chooseBubbleColor(true); break;
+                case 10: chooseBubbleColor(false); break;
             }
         }).setNegativeButton("Close", null).show();
     }
