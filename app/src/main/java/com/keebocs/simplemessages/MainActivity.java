@@ -210,21 +210,21 @@ public class MainActivity extends Activity {
         // Remove the generic children so the title is not squeezed into a narrow column.
         page.removeAllViews();
         status = text("", 12);
-        page.setPadding(dp(16), dp(10), dp(16), dp(6));
+        page.setPadding(dp(12), dp(8), dp(12), dp(4));
         // Keep the approved three-screen composition, with a dark home as requested.
         // The home is intentionally dark regardless of the global chat appearance option.
         android.graphics.drawable.GradientDrawable modernHomeBackground =
                 new android.graphics.drawable.GradientDrawable(
                     android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                    new int[]{0xff0c1421, 0xff14283e, 0xff111c2c});
+                    new int[]{0xff081611, 0xff10271d, 0xff0b1915});
         page.setBackground(modernHomeBackground);
-        status.setTextColor(0xffb8c9dc);
+        status.setTextColor(0xffb5d0c1);
         boolean dark = true;
         int displaySize = conversationDisplaySize();
         int primary = 0xfff6f8ff;
-        int secondary = 0xffafc1d6;
-        getWindow().setStatusBarColor(0xff101820);
-        getWindow().setNavigationBarColor(0xff101820);
+        int secondary = 0xffa4c4b2;
+        getWindow().setStatusBarColor(0xff081611);
+        getWindow().setNavigationBarColor(0xff081611);
         if (Build.VERSION.SDK_INT >= 30) {
             android.view.WindowInsetsController controller =
                     getWindow().getDecorView().getWindowInsetsController();
@@ -251,7 +251,7 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable logo =
                 new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                        new int[]{0xff0c86ff, 0xff6654f9});
+                        new int[]{0xff17b76d, 0xff087b4f});
         logo.setCornerRadius(dp(14));
         appIcon.setBackground(logo);
         appIcon.setElevation(dp(3));
@@ -270,30 +270,23 @@ public class MainActivity extends Activity {
 
         ImageView searchAction = new ImageView(this);
         searchAction.setImageResource(android.R.drawable.ic_menu_search);
-        searchAction.setColorFilter(0xffe1ebfa);
+        searchAction.setColorFilter(0xffb9e8cb);
         searchAction.setContentDescription("Search conversations");
         searchAction.setPadding(dp(9), dp(9), dp(9), dp(9));
         searchAction.setOnClickListener(v -> {
             if (search == null) return;
-            boolean opening = search.getVisibility() != View.VISIBLE;
-            search.setVisibility(opening ? View.VISIBLE : View.GONE);
-            if (opening) {
-                search.requestFocus();
-                android.view.inputmethod.InputMethodManager keyboard =
-                        (android.view.inputmethod.InputMethodManager)
-                                getSystemService(Context.INPUT_METHOD_SERVICE);
-                if (keyboard != null) keyboard.showSoftInput(search,
-                        android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
-            } else {
-                search.setText("");
-                search.clearFocus();
-            }
+            search.requestFocus();
+            android.view.inputmethod.InputMethodManager keyboard =
+                    (android.view.inputmethod.InputMethodManager)
+                            getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (keyboard != null) keyboard.showSoftInput(search,
+                    android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
         });
         toolbar.addView(searchAction, new LinearLayout.LayoutParams(dp(44), dp(44)));
         TextView settingsButton = toolbarIcon("⋮", "More options", 26);
-        settingsButton.setTextColor(0xffe1ebfa);
+        settingsButton.setTextColor(0xffc5e8d3);
         android.graphics.drawable.GradientDrawable settingsBackground = new android.graphics.drawable.GradientDrawable();
-        settingsBackground.setColor(0xff233449);
+        settingsBackground.setColor(0xff173b2c);
         settingsBackground.setCornerRadius(dp(15));
         settingsButton.setBackground(settingsBackground);
         settingsButton.setOnClickListener(v -> showSettings());
@@ -306,26 +299,26 @@ public class MainActivity extends Activity {
         search.setHint("Search conversations");
         search.setTextSize(displaySize == 0 ? 15 : displaySize == 1 ? 17 : 19);
         search.setTextColor(dark ? 0xfff6f9ff : 0xff202a36);
-        search.setHintTextColor(dark ? 0xffb7c2d0 : 0xff69798a);
+        search.setHintTextColor(0xffb1d6c2);
         search.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0);
         search.setCompoundDrawablePadding(dp(10));
         search.setCompoundDrawableTintList(
-                android.content.res.ColorStateList.valueOf(0xffb7c9e0));
+                android.content.res.ColorStateList.valueOf(0xffb1dec5));
         search.setPadding(dp(14), dp(12), dp(14), dp(12));
         android.graphics.drawable.GradientDrawable searchBg = new android.graphics.drawable.GradientDrawable();
-        searchBg.setCornerRadius(dp(16));
-        searchBg.setColor(dark ? 0xff253548 : 0xffffffff);
-        searchBg.setStroke(dp(1), dark ? 0xff34475c : 0xffdde5ef);
+        searchBg.setCornerRadius(dp(26));
+        searchBg.setColor(0xff165038);
+        searchBg.setStroke(dp(1), 0xff2b7856);
         search.setBackground(searchBg);
         LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(-1, -2);
-        searchLp.topMargin = dp(18);
-        searchLp.bottomMargin = dp(12);
+        searchLp.topMargin = dp(7);
+        searchLp.bottomMargin = dp(7);
         page.addView(search, searchLp);
-        search.setVisibility(View.GONE);
+        search.setVisibility(View.VISIBLE);
 
         filterTabs = new LinearLayout(this);
         filterTabs.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        filterTabs.setPadding(0, dp(9), 0, dp(13));
+        filterTabs.setPadding(0, dp(6), 0, dp(10));
         String[] filters = {"All", "Personal", "Groups", "Archived"};
         for (String filter : filters) {
             TextView tab = text(filter, displaySize == 0 ? 12 : displaySize == 1 ? 14 : 16);
@@ -351,7 +344,7 @@ public class MainActivity extends Activity {
         conversationList.setOrientation(LinearLayout.VERTICAL);
         // Content can scroll behind the floating pencil, but enough bottom padding
         // remains to reveal the final conversation when scrolled to the end.
-        conversationList.setPadding(dp(1), dp(3), dp(1), dp(108));
+        conversationList.setPadding(dp(0), dp(2), dp(0), dp(90));
         scroll.addView(conversationList);
         FrameLayout homeContent = new FrameLayout(this);
         homeContent.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
@@ -360,14 +353,14 @@ public class MainActivity extends Activity {
         floatingCompose.setTextColor(0xffffffff);
         android.graphics.drawable.GradientDrawable fabBackground = new android.graphics.drawable.GradientDrawable();
         fabBackground.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        fabBackground.setColor(0xff2967e7);
+        fabBackground.setColor(0xff15bf70);
         floatingCompose.setBackground(fabBackground);
         floatingCompose.setElevation(dp(7));
         floatingCompose.setOnClickListener(v -> showConversationScreen(null));
         int composeSize = displaySize == 0 ? 58 : displaySize == 1 ? 64 : 70;
         FrameLayout.LayoutParams fab = new FrameLayout.LayoutParams(dp(composeSize), dp(composeSize),
                 android.view.Gravity.END | android.view.Gravity.BOTTOM);
-        fab.rightMargin = dp(15);
+        fab.rightMargin = dp(12);
         fab.bottomMargin = dp(7);
         homeContent.addView(floatingCompose, fab);
         page.addView(homeContent, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -391,18 +384,18 @@ public class MainActivity extends Activity {
             android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
             bg.setCornerRadius(dp(18));
             if (selected && "messages".equals(visibleScreen)) {
-                bg.setColors(new int[]{0xff087aff, 0xff515ae8});
+                bg.setColors(new int[]{0xff169d63, 0xff0a784b});
                 bg.setOrientation(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT);
                 tab.setElevation(dp(3));
             } else {
-                bg.setColor("messages".equals(visibleScreen) ? 0xff25344a :
+                bg.setColor("messages".equals(visibleScreen) ? 0xff192e24 :
                         (dark ? 0xff202b38 : 0xffe9edf4));
-                if ("messages".equals(visibleScreen)) bg.setStroke(dp(1), 0xff3a4961);
+                if ("messages".equals(visibleScreen)) bg.setStroke(dp(1), 0xff325641);
                 tab.setElevation(0);
             }
             tab.setBackground(bg);
             tab.setTextColor(selected ? 0xffffffff :
-                    ("messages".equals(visibleScreen) ? 0xffd0deed :
+                    ("messages".equals(visibleScreen) ? 0xffb9d1c3 :
                     (dark ? 0xffd7e0eb : 0xff475467)));
         }
     }
@@ -410,14 +403,14 @@ public class MainActivity extends Activity {
     private void appendBottomNavigation(String current) {
         boolean dark = isDarkMode();
         View separator = new View(this);
-        separator.setBackgroundColor("Messages".equals(current) ? 0xff2e3a4b : (dark ? 0xff2a3b50 : 0xffe1e7ef));
+        separator.setBackgroundColor("Messages".equals(current) ? 0xff244233 : (dark ? 0xff2a3b50 : 0xffe1e7ef));
         LinearLayout.LayoutParams divider = new LinearLayout.LayoutParams(-1, dp(1));
         divider.topMargin = dp(6);
         page.addView(separator, divider);
         LinearLayout bottom = new LinearLayout(this);
         bottom.setGravity(android.view.Gravity.CENTER_VERTICAL);
         bottom.setPadding(0, dp(7), 0, dp(3));
-        bottom.setBackgroundColor("Messages".equals(current) ? 0xff101820 : (dark ? 0xff101820 : 0xfff4f6fa));
+        bottom.setBackgroundColor("Messages".equals(current) ? 0xff0b1915 : (dark ? 0xff101820 : 0xfff4f6fa));
         addBottomTab(bottom, "Messages", "▤", () -> showHomeScreen(), "Messages".equals(current));
         addBottomTab(bottom, "Contacts", "♙", () -> showContactsScreen(), "Contacts".equals(current));
         addBottomTab(bottom, "Settings", "⚙", () -> showSettings(), "Settings".equals(current));
@@ -440,8 +433,8 @@ public class MainActivity extends Activity {
         icon.setPadding(dp(3), dp(3), dp(3), dp(3));
         TextView name=text(label, displaySize == 0 ? 11 : displaySize == 1 ? 13 : 15);
         name.setGravity(android.view.Gravity.CENTER);
-        int color = selected ? 0xff91baff :
-                ("messages".equals(visibleScreen) ? 0xffbdcadc :
+        int color = selected ? 0xff35d78e :
+                ("messages".equals(visibleScreen) ? 0xffb8cdbc :
                 (isDarkMode() ? 0xffaeb9c7 : 0xff667085));
         icon.setColorFilter(color);
         name.setTextColor(color);
@@ -455,10 +448,10 @@ public class MainActivity extends Activity {
             android.graphics.drawable.GradientDrawable navHighlight =
                     new android.graphics.drawable.GradientDrawable();
             navHighlight.setCornerRadius(dp(16));
-            navHighlight.setColors(new int[]{0xff273d74, 0xff30356a});
+            navHighlight.setColors(new int[]{0xff114931, 0xff17392b});
             navHighlight.setOrientation(
                     android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT);
-            navHighlight.setStroke(dp(1), 0xff4964aa);
+            navHighlight.setStroke(dp(1), 0xff2b7552);
             item.setBackground(navHighlight);
         }
         item.setOnClickListener(v->action.run());
@@ -2290,6 +2283,26 @@ public class MainActivity extends Activity {
         });
     }
 
+    // Compact conversation timestamps: time today, relative yesterday, date otherwise.
+    private String formatConversationTimestamp(long timestamp) {
+        if (timestamp <= 0) return "";
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        java.util.Calendar day = java.util.Calendar.getInstance();
+        day.setTimeInMillis(timestamp);
+        if (now.get(java.util.Calendar.YEAR) == day.get(java.util.Calendar.YEAR)
+                && now.get(java.util.Calendar.DAY_OF_YEAR) == day.get(java.util.Calendar.DAY_OF_YEAR))
+            return new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+                    .format(new java.util.Date(timestamp));
+        now.add(java.util.Calendar.DAY_OF_YEAR, -1);
+        if (now.get(java.util.Calendar.YEAR) == day.get(java.util.Calendar.YEAR)
+                && now.get(java.util.Calendar.DAY_OF_YEAR) == day.get(java.util.Calendar.DAY_OF_YEAR))
+            return "Yesterday";
+        String format = now.get(java.util.Calendar.YEAR) == day.get(java.util.Calendar.YEAR)
+                ? "MMM d" : "MMM d, yyyy";
+        return new java.text.SimpleDateFormat(format, java.util.Locale.getDefault())
+                .format(new java.util.Date(timestamp));
+    }
+
     private void renderHomeBatch(LinearLayout target, java.util.ArrayList<String[]> rows,
             int start, int loadId) {
         if (loadId != homeLoadVersion || !"messages".equals(visibleScreen)
@@ -2312,7 +2325,7 @@ public class MainActivity extends Activity {
             visibleCount++;
             // Dedicated sections are part of the approved light Messages screen.
             // Render labels when the first matching row for that group is reached.
-            String section = pinned && !"Archived".equals(activeFilter) ? "Pinned" : "All Conversations";
+            String section = pinned && !"Archived".equals(activeFilter) ? "Pinned" : "Recent";
             boolean sectionExists = false;
             for (int sectionIndex = 0; sectionIndex < target.getChildCount(); sectionIndex++) {
                 Object tag = target.getChildAt(sectionIndex).getTag();
@@ -2322,30 +2335,28 @@ public class MainActivity extends Activity {
                 TextView header = text(section,
                         displaySize == 0 ? 12 : displaySize == 1 ? 14 : 16);
                 header.setTag("section:" + section);
-                header.setTextColor(0xffcedeff);
+                header.setTextColor(0xff9dd7b8);
                 header.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
                 header.setLetterSpacing(0.01f);
-                header.setPadding(dp(7), dp(20), dp(4), dp(12));
+                header.setPadding(dp(7), dp(13), dp(4), dp(8));
                 if ("Pinned".equals(section)) header.setText("📌  Pinned");
                 target.addView(header, new LinearLayout.LayoutParams(-1, -2));
             }
             String preview = entry[1] == null ? "" : entry[1];
             long stamp = 0;
             try { stamp = Long.parseLong(entry[2]); } catch (Exception ignored) { }
-            String when = stamp > 0 ?
-                    new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
-                            .format(new java.util.Date(stamp)) : "";
+            String when = formatConversationTimestamp(stamp);
             boolean unread = "1".equals(entry[3]) && "0".equals(entry[4]);
             LinearLayout row = new LinearLayout(this);
             row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(13), dp(displaySize == 0 ? 11 : displaySize == 1 ? 15 : 18),
-                    dp(12), dp(displaySize == 0 ? 11 : displaySize == 1 ? 15 : 18));
+            row.setPadding(dp(10), dp(displaySize == 0 ? 8 : displaySize == 1 ? 10 : 13),
+                    dp(10), dp(displaySize == 0 ? 8 : displaySize == 1 ? 10 : 13));
             android.graphics.drawable.GradientDrawable modernRow =
                     new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                        new int[]{pinned ? 0xff283b5b : 0xff1b2d44, 0xff1b293b});
-            modernRow.setCornerRadius(dp(19));
-            modernRow.setStroke(dp(1), pinned ? 0xff45639d : 0xff2e435c);
+                        new int[]{pinned ? 0xff1a3e2b : 0xff14271e, 0xff101f19});
+            modernRow.setCornerRadius(dp(14));
+            modernRow.setStroke(dp(1), pinned ? 0xff337f53 : 0xff234333);
             row.setBackground(modernRow);
             TextView avatar = text("", displaySize == 2 ? 26 : 23);
             avatar.setGravity(android.view.Gravity.CENTER);
@@ -2363,7 +2374,7 @@ public class MainActivity extends Activity {
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             TextView snippet = text(preview,
                     displaySize == 0 ? 14 : displaySize == 1 ? 16 : 18);
-            snippet.setTextColor(0xffacbfd3);
+            snippet.setTextColor(0xffa8c2b1);
             snippet.setSingleLine(true);
             snippet.setEllipsize(android.text.TextUtils.TruncateAt.END);
             if (unread) {
@@ -2375,7 +2386,7 @@ public class MainActivity extends Activity {
             nameLine.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
             if (pinned) {
                 TextView pinMarker = text("◆", 12);
-                pinMarker.setTextColor(0xff98b9ff);
+                pinMarker.setTextColor(0xff48d58b);
                 pinMarker.setContentDescription("Pinned");
                 nameLine.addView(pinMarker);
             }
@@ -2389,25 +2400,18 @@ public class MainActivity extends Activity {
             metadata.setOrientation(LinearLayout.VERTICAL);
             TextView time = text(when,
                     displaySize == 0 ? 11 : displaySize == 1 ? 12 : 14);
-            time.setTextColor(0xffb9c9e1);
+            time.setTextColor(unread ? 0xff52de9b : 0xffa7c6b4);
             time.setGravity(android.view.Gravity.END);
             metadata.addView(time);
             if (unread) {
-                TextView unreadMarker = text("NEW", 10);
-                unreadMarker.setTextColor(0xffffffff);
-                unreadMarker.setTypeface(android.graphics.Typeface.DEFAULT,
-                        android.graphics.Typeface.BOLD);
+                TextView unreadMarker = text("●", 20);
+                unreadMarker.setTextColor(0xff24d97c);
+                unreadMarker.setContentDescription("Unread message");
                 unreadMarker.setGravity(android.view.Gravity.CENTER);
-                android.graphics.drawable.GradientDrawable unreadBg =
-                        new android.graphics.drawable.GradientDrawable(
-                            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                            new int[]{0xff0b87ff, 0xff5859ed});
-                unreadBg.setCornerRadius(dp(16));
-                unreadMarker.setBackground(unreadBg);
                 LinearLayout.LayoutParams markerLp =
-                        new LinearLayout.LayoutParams(dp(47), dp(23));
+                        new LinearLayout.LayoutParams(dp(22), dp(25));
                 markerLp.gravity = android.view.Gravity.END;
-                markerLp.topMargin = dp(10);
+                markerLp.topMargin = dp(5);
                 metadata.addView(unreadMarker, markerLp);
             }
             row.addView(metadata, new LinearLayout.LayoutParams(-2, -2));
@@ -2431,7 +2435,7 @@ public class MainActivity extends Activity {
                 return true;
             });
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
-            rowLp.bottomMargin = dp(10);
+            rowLp.bottomMargin = dp(4);
             target.addView(row, rowLp);
             row.post(() -> bindContactPresentation(address, avatar, name));
         }
