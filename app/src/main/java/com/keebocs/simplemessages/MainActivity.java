@@ -1448,7 +1448,6 @@ public class MainActivity extends Activity {
                 avatar.setGravity(android.view.Gravity.CENTER);
                 styleContactAvatar(avatar,address);
                 row.addView(avatar, new LinearLayout.LayoutParams(dp(48), dp(48)));
-                row.addView(avatar, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
                 LinearLayout details = new LinearLayout(this);
                 details.setOrientation(LinearLayout.VERTICAL);
