@@ -471,6 +471,15 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isMobileDataSim(SubscriptionInfo info) {
+        if (info == null || Build.VERSION.SDK_INT < 24) return false;
+        try {
+            return info.getSubscriptionId() == SubscriptionManager.getDefaultDataSubscriptionId();
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private View makeSimCard(SubscriptionInfo info, boolean expanded) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -509,7 +518,40 @@ public class MainActivity extends Activity {
             @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
             @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
         });
-        card.addView(simIcon, new LinearLayout.LayoutParams(dp(48), dp(29)));
+        if (info != null && isMobileDataSim(info)) {
+            android.widget.FrameLayout simFrame = new android.widget.FrameLayout(this);
+            simFrame.addView(simIcon, new android.widget.FrameLayout.LayoutParams(dp(48), dp(29)));
+            View dataBadge = new View(this) {
+                private final android.graphics.Paint wifiPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                @Override protected void onDraw(android.graphics.Canvas canvas) {
+                    super.onDraw(canvas);
+                    float cx = getWidth() / 2f, cy = getHeight() * 0.72f;
+                    wifiPaint.setColor(0xffffffff);
+                    wifiPaint.setStyle(android.graphics.Paint.Style.STROKE);
+                    wifiPaint.setStrokeWidth(dp(1.5f));
+                    wifiPaint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+                    for (int i = 0; i < 3; i++) {
+                        float radius = dp(3 + i * 2);
+                        android.graphics.RectF arc = new android.graphics.RectF(cx - radius, cy - radius,
+                                cx + radius, cy + radius);
+                        canvas.drawArc(arc, 225, 90, false, wifiPaint);
+                    }
+                    wifiPaint.setStyle(android.graphics.Paint.Style.FILL);
+                    canvas.drawCircle(cx, cy, dp(1.2f), wifiPaint);
+                }
+            };
+            android.graphics.drawable.GradientDrawable badgeBg = new android.graphics.drawable.GradientDrawable();
+            badgeBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            badgeBg.setColor(accent);
+            dataBadge.setBackground(badgeBg);
+            android.widget.FrameLayout.LayoutParams badgeLp =
+                    new android.widget.FrameLayout.LayoutParams(dp(17), dp(17),
+                            android.view.Gravity.TOP | android.view.Gravity.END);
+            simFrame.addView(dataBadge, badgeLp);
+            card.addView(simFrame, new LinearLayout.LayoutParams(dp(48), dp(29)));
+        } else {
+            card.addView(simIcon, new LinearLayout.LayoutParams(dp(48), dp(29)));
+        }
 
         TextView digits = text(info == null ? "No SIM" : lastFourForSim(info), 11);
         digits.setGravity(android.view.Gravity.CENTER);
