@@ -746,38 +746,156 @@ public class MainActivity extends Activity {
     private java.io.File conversationWallpaperFile(String address) {
         return new java.io.File(getFilesDir(), "conversation_wallpaper_" + Integer.toHexString(normalizeConversationAddress(address).hashCode()));
     }
+    private android.graphics.Bitmap renderConversationWallpaper(java.io.File photo, int brightness, int blur) {
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(photo.getAbsolutePath(), bounds);
+            int sample = 1;
+            while (bounds.outWidth / sample > 1000 || bounds.outHeight / sample > 1000) sample *= 2;
+            android.graphics.BitmapFactory.Options opts = new android.graphics.BitmapFactory.Options();
+            opts.inSampleSize = sample;
+            opts.inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888;
+            android.graphics.Bitmap source = android.graphics.BitmapFactory.decodeFile(photo.getAbsolutePath(), opts);
+            if (source == null) return null;
+            android.graphics.Bitmap result = source;
+            if (blur > 0) {
+                int divisor = 1 + blur;
+                android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(source,
+                        Math.max(1, source.getWidth() / divisor), Math.max(1, source.getHeight() / divisor), true);
+                result = android.graphics.Bitmap.createScaledBitmap(small, source.getWidth(), source.getHeight(), true);
+                if (small != source && small != result) small.recycle();
+                if (source != result) source.recycle();
+            }
+            if (brightness != 100) {
+                android.graphics.Bitmap adjusted = result.copy(android.graphics.Bitmap.Config.ARGB_8888, true);
+                int[] pixels = new int[adjusted.getWidth() * adjusted.getHeight()];
+                adjusted.getPixels(pixels, 0, adjusted.getWidth(), 0, 0, adjusted.getWidth(), adjusted.getHeight());
+                float factor = brightness / 100f;
+                for (int i = 0; i < pixels.length; i++) {
+                    int color = pixels[i];
+                    pixels[i] = android.graphics.Color.argb(android.graphics.Color.alpha(color),
+                            Math.min(255, Math.round(android.graphics.Color.red(color) * factor)),
+                            Math.min(255, Math.round(android.graphics.Color.green(color) * factor)),
+                            Math.min(255, Math.round(android.graphics.Color.blue(color) * factor)));
+                }
+                adjusted.setPixels(pixels, 0, adjusted.getWidth(), 0, 0, adjusted.getWidth(), adjusted.getHeight());
+                if (result != source) result.recycle();
+                result = adjusted;
+            }
+            return result;
+        } catch (Exception ignored) { return null; }
+    }
+
     private void applyConversationAppearance(String address) {
         if (address == null || messageScroll == null) return;
         java.io.File photo = conversationWallpaperFile(address);
-        if (photo.exists()) {
-            try {
-                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-                bounds.inJustDecodeBounds = true;
-                android.graphics.BitmapFactory.decodeFile(photo.getAbsolutePath(), bounds);
-                int sample=1;
-                while(bounds.outWidth/sample>1600 || bounds.outHeight/sample>1600) sample*=2;
-                android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();
-                opts.inSampleSize=sample; opts.inPreferredConfig=android.graphics.Bitmap.Config.RGB_565;
-                android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeFile(photo.getAbsolutePath(),opts);
-                if(bitmap!=null) {
-                    android.graphics.drawable.BitmapDrawable drawable=new android.graphics.drawable.BitmapDrawable(getResources(),bitmap);
-                    drawable.setGravity(android.view.Gravity.FILL);
-                    messageScroll.setBackground(drawable);
-                }
-            } catch(Exception ignored) {}
+        if (!photo.exists()) return;
+        android.graphics.Bitmap bitmap = renderConversationWallpaper(photo,
+                appearance().getInt(conversationKey("brightness", address), 100),
+                appearance().getInt(conversationKey("blur", address), 0));
+        if (bitmap != null) {
+            android.graphics.drawable.BitmapDrawable drawable = new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+            drawable.setGravity(android.view.Gravity.FILL);
+            messageScroll.setBackground(drawable);
         }
+    }
+
+    private void showWallpaperPreview() {
+        if (currentAddress == null) return;
+        final String address = currentAddress;
+        java.io.File photo = conversationWallpaperFile(address);
+        if (!photo.exists()) {
+            Toast.makeText(this, "Choose a conversation wallpaper first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        int savedBrightness = appearance().getInt(conversationKey("brightness", address), 100);
+        int savedBlur = appearance().getInt(conversationKey("blur", address), 0);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(14), dp(10), dp(14), dp(4));
+        FrameLayout preview = new FrameLayout(this);
+        preview.setBackgroundColor(0xff263746);
+        LinearLayout sample = new LinearLayout(this);
+        sample.setOrientation(LinearLayout.VERTICAL);
+        sample.setPadding(dp(12), dp(14), dp(12), dp(14));
+        TextView incoming = new TextView(this);
+        incoming.setText("Hey! How's it going?");
+        incoming.setTextColor(0xff202124);
+        incoming.setPadding(dp(12), dp(9), dp(12), dp(9));
+        android.graphics.drawable.GradientDrawable incomingBg = new android.graphics.drawable.GradientDrawable();
+        incomingBg.setColor(0xfff2f4f7); incomingBg.setCornerRadius(dp(18));
+        incoming.setBackground(incomingBg);
+        TextView outgoing = new TextView(this);
+        outgoing.setText("Looking good! 👍");
+        outgoing.setTextColor(0xffffffff);
+        outgoing.setPadding(dp(12), dp(9), dp(12), dp(9));
+        android.graphics.drawable.GradientDrawable outgoingBg = new android.graphics.drawable.GradientDrawable();
+        outgoingBg.setColor(0xff2864e8); outgoingBg.setCornerRadius(dp(18));
+        outgoing.setBackground(outgoingBg);
+        LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(-2, -2);
+        right.gravity = android.view.Gravity.RIGHT; right.topMargin = dp(10);
+        sample.addView(incoming, new LinearLayout.LayoutParams(-2, -2));
+        sample.addView(outgoing, right);
+        preview.addView(sample);
+        content.addView(preview, new LinearLayout.LayoutParams(-1, dp(190)));
+        TextView brightnessLabel = new TextView(this);
+        content.addView(brightnessLabel);
+        SeekBar brightness = new SeekBar(this);
+        brightness.setMax(150); brightness.setProgress(savedBrightness);
+        content.addView(brightness);
+        TextView blurLabel = new TextView(this);
+        content.addView(blurLabel);
+        SeekBar blur = new SeekBar(this);
+        blur.setMax(10); blur.setProgress(savedBlur);
+        content.addView(blur);
+        Runnable refresh = () -> {
+            int b = brightness.getProgress(), bl = blur.getProgress();
+            brightnessLabel.setText("Brightness: " + b + "%");
+            blurLabel.setText("Blur: " + bl);
+            android.graphics.Bitmap bitmap = renderConversationWallpaper(photo, b, bl);
+            if (bitmap != null) {
+                android.graphics.drawable.BitmapDrawable bg = new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+                bg.setGravity(android.view.Gravity.FILL);
+                preview.setBackground(bg);
+            }
+        };
+        brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar seekBar, int value, boolean fromUser) { refresh.run(); }
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+            public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        blur.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar seekBar, int value, boolean fromUser) { refresh.run(); }
+            public void onStartTrackingTouch(SeekBar seekBar) {}
+            public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Wallpaper preview")
+                .setView(content).setPositiveButton("Apply", (d, which) -> {
+                    appearance().edit().putInt(conversationKey("brightness", address), brightness.getProgress())
+                            .putInt(conversationKey("blur", address), blur.getProgress()).apply();
+                    if (currentAddress != null && normalizeConversationAddress(currentAddress).equals(normalizeConversationAddress(address))) {
+                        applyConversationAppearance(address);
+                    }
+                }).setNegativeButton("Cancel", null).create();
+        dialog.show();
+        refresh.run();
     }
     private void showConversationSettings() {
         if(currentAddress==null) { showSettings(); return; }
-        String[] choices={"Choose conversation wallpaper","Remove conversation wallpaper","Outgoing bubble color","Incoming bubble color","Reset this conversation's appearance"};
+        String[] choices={"Choose conversation wallpaper","Wallpaper brightness, blur & preview","Remove conversation wallpaper","Outgoing bubble color","Incoming bubble color","Reset this conversation's appearance"};
         new AlertDialog.Builder(this).setTitle("Conversation settings").setItems(choices,(dialog,which)->{
             switch(which) {
                 case 0: pendingConversationWallpaper=currentAddress; chooseDocument("image/*",PICK_BACKGROUND); break;
-                case 1: conversationWallpaperFile(currentAddress).delete(); applyAppearance(); break;
-                case 2: chooseConversationBubbleColor(true); break;
-                case 3: chooseConversationBubbleColor(false); break;
-                case 4:
-                    appearance().edit().remove(conversationKey("outgoing",currentAddress)).remove(conversationKey("incoming",currentAddress)).apply();
+                case 1: showWallpaperPreview(); break;
+                case 2: conversationWallpaperFile(currentAddress).delete(); applyAppearance(); break;
+                case 3: chooseConversationBubbleColor(true); break;
+                case 4: chooseConversationBubbleColor(false); break;
+                case 5:
+                    appearance().edit().remove(conversationKey("outgoing",currentAddress))
+                            .remove(conversationKey("incoming",currentAddress))
+                            .remove(conversationKey("brightness",currentAddress))
+                            .remove(conversationKey("blur",currentAddress)).apply();
                     conversationWallpaperFile(currentAddress).delete(); applyAppearance(); loadConversation(currentAddress); break;
             }
         }).setNegativeButton("Close",null).show();
