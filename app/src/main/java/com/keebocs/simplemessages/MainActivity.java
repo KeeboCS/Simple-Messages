@@ -252,6 +252,33 @@ public class MainActivity extends Activity {
         parent.addView(item,new LinearLayout.LayoutParams(0,dp(54),1));
     }
 
+    private String contactDisplayName(String phone) {
+        if(phone==null||!allowed(Manifest.permission.READ_CONTACTS)) return phone==null?"":phone;
+        try(Cursor cursor=getContentResolver().query(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI.buildUpon().appendPath(Uri.encode(phone)).build(),
+                new String[]{android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME},null,null,null)) {
+            if(cursor!=null&&cursor.moveToFirst()){String name=cursor.getString(0);if(name!=null&&!name.trim().isEmpty())return name;}
+        } catch(Exception ignored) {}
+        return phone;
+    }
+    private android.graphics.Bitmap contactPhoto(String phone) {
+        if(phone==null||!allowed(Manifest.permission.READ_CONTACTS))return null;
+        try(Cursor cursor=getContentResolver().query(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI.buildUpon().appendPath(Uri.encode(phone)).build(),
+                new String[]{android.provider.ContactsContract.PhoneLookup._ID},null,null,null)) {
+            if(cursor!=null&&cursor.moveToFirst()){
+                Uri uri=android.content.ContentUris.withAppendedId(android.provider.ContactsContract.Contacts.CONTENT_URI,cursor.getLong(0));
+                try(java.io.InputStream stream=android.provider.ContactsContract.Contacts.openContactPhotoInputStream(getContentResolver(),uri,true)){
+                    if(stream!=null)return android.graphics.BitmapFactory.decodeStream(stream);
+                }
+            }
+        }catch(Exception ignored){}
+        return null;
+    }
+    private void styleContactAvatar(TextView avatar,String phone) {
+        android.graphics.Bitmap photo=contactPhoto(phone);
+        if(photo!=null){android.graphics.drawable.BitmapDrawable d=new android.graphics.drawable.BitmapDrawable(getResources(),photo);d.setGravity(android.view.Gravity.FILL);avatar.setText("");avatar.setBackground(d);}
+        else{String n=contactDisplayName(phone);avatar.setText(n==null||n.isEmpty()?"?":n.substring(0,1).toUpperCase(java.util.Locale.ROOT));avatar.setTextColor(0xff315ee9);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setShape(android.graphics.drawable.GradientDrawable.OVAL);bg.setColor(0xffe4eaff);avatar.setBackground(bg);}
+    }
+
     private void showContactsScreen() {
         basePage("Contacts", true);
         TextView hint=text("Choose a contact to start a conversation",13);
@@ -278,10 +305,10 @@ public class MainActivity extends Activity {
         } catch(Exception e) { Toast.makeText(this,"Unable to read contacts: "+e.getMessage(),Toast.LENGTH_LONG).show(); }
         for(String[] contact:contacts) {
             LinearLayout row=new LinearLayout(this); row.setGravity(android.view.Gravity.CENTER_VERTICAL); row.setPadding(dp(4),dp(10),dp(4),dp(10));
-            TextView avatar=text(contact[0].substring(0,1).toUpperCase(java.util.Locale.ROOT),18);
-            avatar.setGravity(android.view.Gravity.CENTER); avatar.setTextColor(0xffffffff);
-            android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();
-            circle.setShape(android.graphics.drawable.GradientDrawable.OVAL); circle.setColor(0xff315eea); avatar.setBackground(circle);
+            TextView avatar=text("",18);
+            avatar.setGravity(android.view.Gravity.CENTER);
+            styleContactAvatar(avatar,contact[1]);
+            row.addView(avatar,new LinearLayout.LayoutParams(dp(42),dp(42)));
             row.addView(avatar,new LinearLayout.LayoutParams(dp(42),dp(42)));
             LinearLayout info=new LinearLayout(this); info.setOrientation(LinearLayout.VERTICAL); info.setPadding(dp(12),0,0,0);
             info.addView(text(contact[0],15)); info.addView(text(contact[1],12));
@@ -328,22 +355,17 @@ public class MainActivity extends Activity {
         back.setOnClickListener(v -> showHomeScreen());
         chatHeader.addView(back, new LinearLayout.LayoutParams(dp(38), dp(44)));
 
-        TextView avatar = text(address == null || address.isEmpty() ? "?" : address.substring(0,1).toUpperCase(java.util.Locale.ROOT), 17);
+        TextView avatar = text("",17);
         avatar.setGravity(android.view.Gravity.CENTER);
-        avatar.setTextColor(0xffffffff);
-        avatar.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-        android.graphics.drawable.GradientDrawable avatarCircle = new android.graphics.drawable.GradientDrawable();
-        avatarCircle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        avatarCircle.setColor(0xff2864e8);
-        avatar.setBackground(avatarCircle);
-        LinearLayout.LayoutParams avatarLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        styleContactAvatar(avatar,address);
+        LinearLayout.LayoutParams avatarLp        LinearLayout.LayoutParams avatarLp = new LinearLayout.LayoutParams(dp(40), dp(40));
         avatarLp.leftMargin = dp(6);
         chatHeader.addView(avatar, avatarLp);
 
         LinearLayout contactBlock = new LinearLayout(this);
         contactBlock.setOrientation(LinearLayout.VERTICAL);
         contactBlock.setPadding(dp(10), 0, dp(4), 0);
-        TextView contactTitle = text(address == null ? "New message" : address, 16);
+        TextView contactTitle = text(address == null ? "New message" : contactDisplayName(address), 16);
         contactTitle.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         TextView contactNumber = text(address == null ? "Choose recipient" : address, 11);
         contactNumber.setTextColor(appearance().getBoolean("dark", false) ? 0xffb8c2ce : 0xff667085);
@@ -1385,7 +1407,13 @@ public class MainActivity extends Activity {
                         latest.put(normalized, new String[]{address, cursor.getString(1), cursor.getString(2), cursor.getString(3)});
                 }
             }
-            for (java.util.Map.Entry<String,String[]> entry : latest.entrySet()) {
+            java.util.ArrayList<java.util.Map.Entry<String,String[]>> ordered = new java.util.ArrayList<>(latest.entrySet());
+            java.util.Collections.sort(ordered, (left,right) -> {
+                boolean lp=hasConversationFlag("pinned",left.getValue()[0]);
+                boolean rp=hasConversationFlag("pinned",right.getValue()[0]);
+                return Boolean.compare(rp,lp);
+            });
+            for (java.util.Map.Entry<String,String[]> entry : ordered) {
                 final String address = entry.getValue()[0];
                 String preview = entry.getValue()[1] == null ? "" : entry.getValue()[1];
                 long stamp = 0L;
@@ -1398,20 +1426,16 @@ public class MainActivity extends Activity {
                 row.setPadding(dp(2), dp(11), dp(2), dp(11));
                 row.setBackgroundColor(android.graphics.Color.TRANSPARENT);
 
-                TextView avatar = text(address == null || address.isEmpty() ? "?" : address.substring(0, 1), 20);
+                TextView avatar = text("",20);
                 avatar.setGravity(android.view.Gravity.CENTER);
-                avatar.setTextColor(0xff315eea);
-                avatar.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-                android.graphics.drawable.GradientDrawable avatarBg = new android.graphics.drawable.GradientDrawable();
-                avatarBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-                avatarBg.setColor(0xffe4eaff);
-                avatar.setBackground(avatarBg);
+                styleContactAvatar(avatar,address);
+                row.addView(avatar, new LinearLayout.LayoutParams(dp(48), dp(48)));
                 row.addView(avatar, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
                 LinearLayout details = new LinearLayout(this);
                 details.setOrientation(LinearLayout.VERTICAL);
                 details.setPadding(dp(12), 0, dp(6), 0);
-                TextView who = text(address, 16);
+                TextView who = text(contactDisplayName(address), 16);
                 who.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
                 TextView snippet = text(preview, 14);
                 snippet.setTextColor(appearance().getBoolean("dark", false) ? 0xffb8c2ce : 0xff667085);
@@ -1431,7 +1455,7 @@ public class MainActivity extends Activity {
                         : "Groups".equals(activeFilter) ? group
                         : "Personal".equals(activeFilter) ? !group : true;
                 if (!matches) continue;
-                row.setTag(address + " " + preview);
+                row.setTag(contactDisplayName(address) + " " + address + " " + preview);
                 row.setOnClickListener(v -> showConversationScreen(address));
                 row.setOnLongClickListener(v -> {
                     String pinLabel = hasConversationFlag("pinned", address) ? "Unpin conversation" : "Pin conversation";
