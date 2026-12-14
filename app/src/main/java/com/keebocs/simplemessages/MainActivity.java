@@ -32,6 +32,31 @@ public class MainActivity extends Activity {
     private android.content.SharedPreferences appearance() { return getSharedPreferences("appearance", MODE_PRIVATE); }
     private boolean isDarkMode() { return appearance().getBoolean("dark", true); }
     private String visibleScreen = "messages";
+    // Never query SMS or Contacts providers while Android is drawing the screen.
+    private final java.util.concurrent.ExecutorService dataWorker =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.ExecutorService contactWorker =
+            java.util.concurrent.Executors.newFixedThreadPool(2);
+    private final java.util.Map<String, String> contactNames =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final android.util.LruCache<String, android.graphics.Bitmap> contactPictures =
+            new android.util.LruCache<String, android.graphics.Bitmap>(8 * 1024 * 1024) {
+                @Override protected int sizeOf(String key, android.graphics.Bitmap bitmap) {
+                    return bitmap.getByteCount();
+                }
+            };
+    private int homeLoadVersion = 0;
+    private int chatLoadVersion = 0;
+    private int contactsLoadVersion = 0;
+
+    @Override protected void onDestroy() {
+        homeLoadVersion++;
+        chatLoadVersion++;
+        contactsLoadVersion++;
+        dataWorker.shutdownNow();
+        contactWorker.shutdownNow();
+        super.onDestroy();
+    }
     private static final int PICK_BACKGROUND = 301;
     private static final int PICK_FONT = 302;
 
@@ -153,6 +178,8 @@ public class MainActivity extends Activity {
     }
 
     private void showHomeScreen() {
+        ++contactsLoadVersion;
+        ++chatLoadVersion;
         visibleScreen = "messages";
         currentAddress = null;
         messages = null;
@@ -298,13 +325,26 @@ public class MainActivity extends Activity {
     }
 
     private String contactDisplayName(String phone) {
-        if(phone==null||!allowed(Manifest.permission.READ_CONTACTS)) return phone==null?"":phone;
-        try(Cursor cursor=getContentResolver().query(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI.buildUpon().appendPath(Uri.encode(phone)).build(),
-                new String[]{android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME},null,null,null)) {
-            if(cursor!=null&&cursor.moveToFirst()){String name=cursor.getString(0);if(name!=null&&!name.trim().isEmpty())return name;}
-        } catch(Exception ignored) {}
+        if (phone == null) return "";
+        String saved = contactNames.get(phone);
+        return saved == null || saved.trim().isEmpty() ? phone : saved;
+    }
+
+    private String queryContactName(String phone) {
+        if (phone == null || !allowed(Manifest.permission.READ_CONTACTS)) return phone;
+        try (Cursor cursor = getContentResolver().query(
+                android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI
+                        .buildUpon().appendPath(Uri.encode(phone)).build(),
+                new String[]{android.provider.ContactsContract.PhoneLookup.DISPLAY_NAME},
+                null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                if (name != null && !name.trim().isEmpty()) return name;
+            }
+        } catch (Exception ignored) { }
         return phone;
     }
+
     private android.graphics.Bitmap contactPhoto(String phone) {
         if(phone==null||!allowed(Manifest.permission.READ_CONTACTS))return null;
         try(Cursor cursor=getContentResolver().query(android.provider.ContactsContract.PhoneLookup.CONTENT_FILTER_URI.buildUpon().appendPath(Uri.encode(phone)).build(),
@@ -312,43 +352,97 @@ public class MainActivity extends Activity {
             if(cursor!=null&&cursor.moveToFirst()){
                 Uri uri=android.content.ContentUris.withAppendedId(android.provider.ContactsContract.Contacts.CONTENT_URI,cursor.getLong(0));
                 try(java.io.InputStream stream=android.provider.ContactsContract.Contacts.openContactPhotoInputStream(getContentResolver(),uri,true)){
-                    if(stream!=null)return android.graphics.BitmapFactory.decodeStream(stream);
+                    if(stream!=null) {
+                        android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+                        options.inSampleSize = 2;
+                        android.graphics.Bitmap decoded = android.graphics.BitmapFactory.decodeStream(stream, null, options);
+                        if (decoded != null) {
+                            int bound = dp(96);
+                            if (decoded.getWidth() > bound || decoded.getHeight() > bound) {
+                                float scale = Math.min(bound / (float) decoded.getWidth(), bound / (float) decoded.getHeight());
+                                android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(decoded,
+                                        Math.max(1, Math.round(decoded.getWidth()*scale)),
+                                        Math.max(1, Math.round(decoded.getHeight()*scale)), true);
+                                if (decoded != small) decoded.recycle();
+                                return small;
+                            }
+                        }
+                        return decoded;
+                    }
                 }
             }
         }catch(Exception ignored){}
         return null;
     }
-    private void styleContactAvatar(TextView avatar,String phone) {
-        android.graphics.Bitmap photo=contactPhoto(phone);
-        if(photo!=null){
-            android.graphics.drawable.Drawable circle = new android.graphics.drawable.Drawable() {
-                private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                @Override public void draw(android.graphics.Canvas canvas) {
-                    android.graphics.Rect b=getBounds();
-                    if(b.width()<=0||b.height()<=0)return;
-                    android.graphics.BitmapShader shader=new android.graphics.BitmapShader(photo,
-                            android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
-                    float scale=Math.max(b.width()/(float)photo.getWidth(),b.height()/(float)photo.getHeight());
-                    android.graphics.Matrix m=new android.graphics.Matrix();
-                    m.setScale(scale,scale);
-                    m.postTranslate(b.left+(b.width()-photo.getWidth()*scale)/2f,
-                            b.top+(b.height()-photo.getHeight()*scale)/2f);
-                    shader.setLocalMatrix(m);
-                    p.setShader(shader);
-                    canvas.drawCircle(b.exactCenterX(),b.exactCenterY(),Math.min(b.width(),b.height())/2f,p);
-                    p.setShader(null);
-                }
-                @Override public void setAlpha(int a){p.setAlpha(a);invalidateSelf();}
-                @Override public void setColorFilter(android.graphics.ColorFilter f){p.setColorFilter(f);invalidateSelf();}
-                @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
-            };
-            avatar.setText("");
-            avatar.setBackground(circle);
+    private void styleContactAvatar(TextView avatar, String phone) {
+        String name = contactDisplayName(phone);
+        String initial = (name.isEmpty() || !Character.isLetter(name.charAt(0)))
+                ? "•" : name.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+        avatar.setText(initial);
+        avatar.setTextColor(0xff315ee9);
+        android.graphics.drawable.GradientDrawable placeholder = new android.graphics.drawable.GradientDrawable();
+        placeholder.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        placeholder.setColor(0xffe4eaff);
+        avatar.setBackground(placeholder);
+        if (phone != null) {
+            android.graphics.Bitmap cached = contactPictures.get(phone);
+            if (cached != null && !cached.isRecycled()) applyAvatarPhoto(avatar, cached);
         }
-        else{String n=contactDisplayName(phone);avatar.setText(n==null||n.isEmpty()||!Character.isLetter(n.charAt(0))?"•":n.substring(0,1).toUpperCase(java.util.Locale.ROOT));avatar.setTextColor(0xff315ee9);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setShape(android.graphics.drawable.GradientDrawable.OVAL);bg.setColor(0xffe4eaff);avatar.setBackground(bg);}
+    }
+
+    private void applyAvatarPhoto(TextView avatar, android.graphics.Bitmap photo) {
+        android.graphics.drawable.Drawable circle = new android.graphics.drawable.Drawable() {
+            private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override public void draw(android.graphics.Canvas canvas) {
+                android.graphics.Rect b = getBounds();
+                if (b.width() <= 0 || b.height() <= 0 || photo.isRecycled()) return;
+                android.graphics.BitmapShader shader = new android.graphics.BitmapShader(photo,
+                        android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP);
+                float scale = Math.max(b.width() / (float) photo.getWidth(), b.height() / (float) photo.getHeight());
+                android.graphics.Matrix matrix = new android.graphics.Matrix();
+                matrix.setScale(scale, scale);
+                matrix.postTranslate(b.left + (b.width() - photo.getWidth() * scale) / 2f,
+                        b.top + (b.height() - photo.getHeight() * scale) / 2f);
+                shader.setLocalMatrix(matrix);
+                p.setShader(shader);
+                canvas.drawCircle(b.exactCenterX(), b.exactCenterY(),
+                        Math.min(b.width(), b.height()) / 2f, p);
+                p.setShader(null);
+            }
+            @Override public void setAlpha(int alpha) { p.setAlpha(alpha); invalidateSelf(); }
+            @Override public void setColorFilter(android.graphics.ColorFilter filter) { p.setColorFilter(filter); invalidateSelf(); }
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        };
+        avatar.setText("");
+        avatar.setBackground(circle);
+    }
+
+    private void bindContactPresentation(String phone, TextView avatar, TextView label) {
+        if (phone == null || phone.isEmpty() || !allowed(Manifest.permission.READ_CONTACTS)) return;
+        String known = contactNames.get(phone);
+        if (known != null && label != null) label.setText(known);
+        android.graphics.Bitmap cached = contactPictures.get(phone);
+        if (cached != null) {
+            applyAvatarPhoto(avatar, cached);
+            if (known != null) return;
+        }
+        contactWorker.execute(() -> {
+            String resolved = queryContactName(phone);
+            if (resolved != null) contactNames.put(phone, resolved);
+            android.graphics.Bitmap photo = cached != null ? cached : contactPhoto(phone);
+            if (photo != null) contactPictures.put(phone, photo);
+            runOnUiThread(() -> {
+                if (avatar.getParent() == null) return;
+                if (label != null && resolved != null) label.setText(resolved);
+                if (photo != null && !photo.isRecycled()) applyAvatarPhoto(avatar, photo);
+                else if (resolved != null) styleContactAvatar(avatar, phone);
+            });
+        });
     }
 
     private void showContactsScreen() {
+        ++homeLoadVersion;
+        ++chatLoadVersion;
         visibleScreen = "contacts";
         currentAddress = null;
         basePage("Contacts", true);
@@ -366,39 +460,82 @@ public class MainActivity extends Activity {
             allow.setOnClickListener(v->requestPermissions(new String[]{Manifest.permission.READ_CONTACTS},103));
             page.addView(allow); return;
         }
-        java.util.ArrayList<String[]> contacts=new java.util.ArrayList<>();
-        try(Cursor cursor=getContentResolver().query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                new String[]{android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER},
-                null,null,android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME+" ASC")) {
-            if(cursor!=null) while(cursor.moveToNext()) {
-                String name=cursor.getString(0), phone=cursor.getString(1);
-                if(name!=null&&phone!=null) contacts.add(new String[]{name,phone});
+        final int loadId = ++contactsLoadVersion;
+        TextView loading = text("Loading contacts…", 14);
+        list.addView(loading);
+        dataWorker.execute(() -> {
+            java.util.ArrayList<String[]> contacts = new java.util.ArrayList<>();
+            try (Cursor cursor = getContentResolver().query(
+                    android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    new String[]{android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                            android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER},
+                    null, null,
+                    android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC")) {
+                if (cursor != null) while (cursor.moveToNext() && contacts.size() < 600) {
+                    String name = cursor.getString(0), phone = cursor.getString(1);
+                    if (name != null && phone != null) {
+                        contacts.add(new String[]{name, phone});
+                        contactNames.put(phone, name);
+                    }
+                }
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (loadId == contactsLoadVersion && "contacts".equals(visibleScreen))
+                        loading.setText("Unable to read contacts: " + error.getMessage());
+                });
+                return;
             }
-        } catch(Exception e) { Toast.makeText(this,"Unable to read contacts: "+e.getMessage(),Toast.LENGTH_LONG).show(); }
-        for(String[] contact:contacts) {
-            LinearLayout row=new LinearLayout(this); row.setGravity(android.view.Gravity.CENTER_VERTICAL); row.setPadding(dp(4),dp(10),dp(4),dp(10));
-            TextView avatar=text("",18);
-            avatar.setGravity(android.view.Gravity.CENTER);
-            styleContactAvatar(avatar,contact[1]);
-            // A View may have only one parent: adding the avatar twice crashes Contacts.
-            row.addView(avatar,new LinearLayout.LayoutParams(dp(42),dp(42)));
-            LinearLayout info=new LinearLayout(this); info.setOrientation(LinearLayout.VERTICAL); info.setPadding(dp(12),0,0,0);
-            info.addView(text(contact[0],15)); info.addView(text(contact[1],12));
-            row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-            row.setTag((contact[0]+" "+contact[1]).toLowerCase(java.util.Locale.ROOT));
-            row.setOnClickListener(v->showConversationScreen(contact[1]));
-            list.addView(row);
-            View divider=new View(this); divider.setBackgroundColor(appearance().getBoolean("dark",false)?0xff303b48:0xffe6e9ef);
-            list.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
-        }
-        filter.addTextChangedListener(new android.text.TextWatcher() {
-            public void beforeTextChanged(CharSequence s,int st,int count,int after){}
-            public void onTextChanged(CharSequence s,int st,int before,int count) {
-                String q=s.toString().toLowerCase(java.util.Locale.ROOT);
-                for(int i=0;i<list.getChildCount();i++){View v=list.getChildAt(i);Object tag=v.getTag();if(tag!=null)v.setVisibility(tag.toString().contains(q)?View.VISIBLE:View.GONE);}
-            }
-            public void afterTextChanged(android.text.Editable e){}
+            runOnUiThread(() -> {
+                if (loadId != contactsLoadVersion || !"contacts".equals(visibleScreen)) return;
+                list.removeAllViews();
+                if (contacts.isEmpty()) list.addView(text("No contacts with phone numbers.", 14));
+                else renderContactsBatch(list, filter, contacts, 0, loadId);
+            });
         });
+        filter.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int st, int count, int after) {}
+            public void onTextChanged(CharSequence s, int st, int before, int count) {
+                String q = s.toString().toLowerCase(java.util.Locale.ROOT);
+                for (int i=0;i<list.getChildCount();i++) {
+                    View v = list.getChildAt(i);
+                    Object tag = v.getTag();
+                    if (tag != null) v.setVisibility(tag.toString().contains(q) ? View.VISIBLE : View.GONE);
+                }
+            }
+            public void afterTextChanged(android.text.Editable e) {}
+        });
+    }
+
+    private void renderContactsBatch(LinearLayout list, EditText filter,
+            java.util.ArrayList<String[]> contacts, int start, int loadId) {
+        if (loadId != contactsLoadVersion || !"contacts".equals(visibleScreen)) return;
+        int end = Math.min(start + 12, contacts.size());
+        String q = filter.getText().toString().toLowerCase(java.util.Locale.ROOT);
+        for (int i=start;i<end;i++) {
+            String[] contact = contacts.get(i);
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(4), dp(10), dp(4), dp(10));
+            TextView avatar = text("", 18);
+            avatar.setGravity(android.view.Gravity.CENTER);
+            styleContactAvatar(avatar, contact[1]);
+            row.addView(avatar, new LinearLayout.LayoutParams(dp(42), dp(42)));
+            LinearLayout info = new LinearLayout(this);
+            info.setOrientation(LinearLayout.VERTICAL);
+            info.setPadding(dp(12), 0, 0, 0);
+            info.addView(text(contact[0], 15));
+            info.addView(text(contact[1], 12));
+            row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
+            row.setTag((contact[0] + " " + contact[1]).toLowerCase(java.util.Locale.ROOT));
+            row.setVisibility(row.getTag().toString().contains(q) ? View.VISIBLE : View.GONE);
+            row.setOnClickListener(v -> showConversationScreen(contact[1]));
+            list.addView(row);
+            row.post(() -> bindContactPresentation(contact[1], avatar, null));
+            View divider = new View(this);
+            divider.setBackgroundColor(isDarkMode() ? 0xff303b48 : 0xffe6e9ef);
+            list.addView(divider, new LinearLayout.LayoutParams(-1, dp(1)));
+        }
+        if (end < contacts.size()) list.post(() -> renderContactsBatch(list, filter, contacts, end, loadId));
     }
 
     private void filterConversationRows(String query) {
@@ -412,6 +549,8 @@ public class MainActivity extends Activity {
     }
 
     private void showConversationScreen(String address) {
+        ++homeLoadVersion;
+        ++contactsLoadVersion;
         visibleScreen = "chat";
         currentAddress = address;
         composingNew = address == null;
@@ -442,6 +581,7 @@ public class MainActivity extends Activity {
         contactTitle.setSingleLine(true);
         contactTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         contactTitle.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        if (address != null) chatHeader.post(() -> bindContactPresentation(address, avatar, contactTitle));
         TextView contactNumber = text(address == null ? "Choose recipient" : address, 11);
         contactNumber.setSingleLine(true);
         contactNumber.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -581,76 +721,112 @@ public class MainActivity extends Activity {
 
     private void loadConversation(String address) {
         if (messages == null || !allowed(Manifest.permission.READ_SMS)) return;
-        messages.removeAllViews();
-        int outgoing = appearance().getInt(conversationKey("outgoing", address), appearance().getInt("bubble_outgoing", 0xff2864e8));
+        final int loadId = ++chatLoadVersion;
+        final LinearLayout target = messages;
+        target.removeAllViews();
+        TextView loading = text("Loading conversation…", 13);
+        target.addView(loading);
+        dataWorker.execute(() -> {
+            // The SMS database can be very large. Read it off the UI thread and keep only
+            // the latest 180 matching messages; render a few bubbles at a time.
+            java.util.ArrayList<String[]> found = new java.util.ArrayList<>();
+            String normalized = normalizeConversationAddress(address);
+            try (Cursor cursor = getContentResolver().query(Telephony.Sms.CONTENT_URI,
+                    new String[]{"address","body","type","date"}, null, null, "date DESC")) {
+                if (cursor != null) while (cursor.moveToNext() && found.size() < 180) {
+                    String sender = cursor.getString(0);
+                    if (!normalized.equals(normalizeConversationAddress(sender))) continue;
+                    found.add(new String[]{sender, cursor.getString(1),
+                            cursor.getString(2), cursor.getString(3)});
+                }
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (loadId == chatLoadVersion && "chat".equals(visibleScreen) && target == messages)
+                        loading.setText("Unable to load conversation: " + error.getMessage());
+                });
+                return;
+            }
+            java.util.Collections.reverse(found);
+            runOnUiThread(() -> {
+                if (loadId != chatLoadVersion || !"chat".equals(visibleScreen) || target != messages)
+                    return;
+                target.removeAllViews();
+                if (found.isEmpty()) {
+                    TextView empty = text("No messages yet. Send the first message below.", 14);
+                    empty.setPadding(dp(12), dp(24), dp(12), dp(24));
+                    target.addView(empty);
+                } else renderConversationBatch(address, target, found, 0, loadId);
+            });
+        });
+    }
+
+    private void renderConversationBatch(String address, LinearLayout target,
+            java.util.ArrayList<String[]> items, int start, int loadId) {
+        if (loadId != chatLoadVersion || !"chat".equals(visibleScreen) || target != messages) return;
+        int outgoing = appearance().getInt(conversationKey("outgoing", address),
+                appearance().getInt("bubble_outgoing", 0xff2864e8));
         int incoming = appearance().getInt(conversationKey("incoming", address),
                 appearance().getInt("bubble_incoming", isDarkMode() ? 0xff263746 : 0xffffffff));
-        try (Cursor cursor = getContentResolver().query(Telephony.Sms.CONTENT_URI,
-                new String[]{"address","body","type","date"}, null, null, "date ASC")) {
-            boolean found = false;
-            if (cursor != null) while (cursor.moveToNext()) {
-                String sender = cursor.getString(0);
-                if (!normalizeConversationAddress(sender).equals(normalizeConversationAddress(address))) continue;
-                found = true;
-                boolean sent = cursor.getInt(2) == Telephony.Sms.MESSAGE_TYPE_SENT;
-                String content = cursor.getString(1);
-                long timestamp = cursor.getLong(3);
-
-                LinearLayout line = new LinearLayout(this);
-                line.setGravity(sent ? android.view.Gravity.END : android.view.Gravity.START);
-                line.setPadding(0, dp(3), 0, dp(3));
-
-                LinearLayout bubble = new LinearLayout(this);
-                bubble.setOrientation(LinearLayout.VERTICAL);
-                bubble.setPadding(dp(13), dp(9), dp(13), dp(8));
-                bubble.setBackground(new MessageBubbleDrawable(sent ? outgoing : incoming, sent));
-
-                String chatFont = appearance().getString(conversationKey("font", address), "Use global font");
-                String globalFont = appearance().getString("font", "System default");
-                String effectiveFont = "Use global font".equals(chatFont) ? globalFont : chatFont;
-                android.graphics.Typeface messageFace = selectedMessageTypeface();
-                if ("System default".equals(effectiveFont)) messageFace = android.graphics.Typeface.DEFAULT;
-                else if ("Modern".equals(effectiveFont)) messageFace = android.graphics.Typeface.create("sans-serif-light",0);
-                else if ("Classic".equals(effectiveFont)) messageFace = android.graphics.Typeface.SERIF;
-                else if ("Rounded".equals(effectiveFont)) messageFace = android.graphics.Typeface.create("sans-serif-rounded",0);
-                else if ("Handwritten".equals(effectiveFont)) messageFace = android.graphics.Typeface.create("casual",0);
-                else if ("Monospace".equals(effectiveFont)) messageFace = android.graphics.Typeface.MONOSPACE;
-                int chatSize = appearance().getInt(conversationKey("font_size", address), appearance().getInt("font_size",16));
-                boolean chatBold = appearance().getBoolean(conversationKey("bold", address), appearance().getBoolean("bold",false));
-                TextView messageText = text(content == null ? "" : content, chatSize);
-                messageText.setTextColor(sent ? 0xffffffff : (isDarkMode() ? 0xfff5f7fa : 0xff18212b));
-                messageText.setTypeface(messageFace, chatBold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-                android.text.util.Linkify.addLinks(messageText, android.text.util.Linkify.WEB_URLS);
-                messageText.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
-                messageText.setLinksClickable(true);
-                bubble.addView(messageText);
-
-                java.text.SimpleDateFormat timeFormat = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault());
-                String receiptKey = "receipt_" + normalizeConversationAddress(sender) + "_" + Integer.toHexString((content == null ? "" : content).hashCode());
-                int receiptState = appearance().getInt(receiptKey, 0);
-                String ticks = !sent ? "" : (receiptState >= 2 ? "  ✓✓" : (receiptState == 1 ? "  ✓" : "  ◷"));
-                TextView time = text((sent ? "You · " : "") + timeFormat.format(new java.util.Date(timestamp)) + ticks, 10);
-                time.setTextColor(sent && receiptState >= 2 ? 0xff7dd3fc : (sent ? 0xffe6efff : (isDarkMode() ? 0xffc6d0d9 : 0xff586575)));
-                time.setGravity(android.view.Gravity.END);
-                bubble.addView(time);
-
-                // Let each bubble wrap its content, while keeping a readable maximum width.
-                // Short messages stay compact; longer messages wrap naturally up to 78% of the screen.
-                int maxWidth = (int)(getResources().getDisplayMetrics().widthPixels * 0.78f);
-                messageText.setMaxWidth(Math.min(maxWidth, dp(320)) - dp(26));
-                bubble.setMinimumWidth(0);
-                line.addView(bubble, new LinearLayout.LayoutParams(-2, -2));
-                messages.addView(line, new LinearLayout.LayoutParams(-1, -2));
-            }
-            if (!found) {
-                TextView empty = text("No messages yet. Send the first message below.", 14);
-                empty.setGravity(android.view.Gravity.CENTER);
-                empty.setPadding(dp(12), dp(24), dp(12), dp(24));
-                messages.addView(empty);
-            }
-            if (messageScroll != null) messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN));
-        } catch (Exception e) {
-            status.setText("Unable to load conversation: " + e.getMessage());
+        String chatFont = appearance().getString(conversationKey("font", address), "Use global font");
+        String effectiveFont = "Use global font".equals(chatFont)
+                ? appearance().getString("font", "System default") : chatFont;
+        android.graphics.Typeface messageFace = selectedMessageTypeface();
+        if ("System default".equals(effectiveFont)) messageFace = android.graphics.Typeface.DEFAULT;
+        else if ("Modern".equals(effectiveFont)) messageFace = android.graphics.Typeface.create("sans-serif-light", 0);
+        else if ("Classic".equals(effectiveFont)) messageFace = android.graphics.Typeface.SERIF;
+        else if ("Rounded".equals(effectiveFont)) messageFace = android.graphics.Typeface.create("sans-serif-rounded", 0);
+        else if ("Handwritten".equals(effectiveFont)) messageFace = android.graphics.Typeface.create("casual", 0);
+        else if ("Monospace".equals(effectiveFont)) messageFace = android.graphics.Typeface.MONOSPACE;
+        int chatSize = appearance().getInt(conversationKey("font_size", address),
+                appearance().getInt("font_size", 16));
+        boolean bold = appearance().getBoolean(conversationKey("bold", address),
+                appearance().getBoolean("bold", false));
+        java.text.SimpleDateFormat fmt =
+                new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault());
+        int end = Math.min(start + 12, items.size());
+        for (int i=start;i<end;i++) {
+            String[] item = items.get(i);
+            boolean sent = String.valueOf(Telephony.Sms.MESSAGE_TYPE_SENT).equals(item[2]);
+            String content = item[1] == null ? "" : item[1];
+            long timestamp = 0;
+            try { timestamp = Long.parseLong(item[3]); } catch (Exception ignored) {}
+            LinearLayout line = new LinearLayout(this);
+            line.setGravity(sent ? android.view.Gravity.END : android.view.Gravity.START);
+            line.setPadding(0, dp(3), 0, dp(3));
+            LinearLayout bubble = new LinearLayout(this);
+            bubble.setOrientation(LinearLayout.VERTICAL);
+            bubble.setPadding(dp(13), dp(9), dp(13), dp(8));
+            bubble.setBackground(new MessageBubbleDrawable(sent ? outgoing : incoming, sent));
+            TextView messageText = text(content, chatSize);
+            messageText.setTextColor(sent ? 0xffffffff : (isDarkMode() ? 0xfff5f7fa : 0xff18212b));
+            messageText.setTypeface(messageFace,
+                    bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            // Link detection is deferred to avoid expensive link scanning on every message.
+            messageText.setAutoLinkMask(0);
+            int maxWidth = (int)(getResources().getDisplayMetrics().widthPixels * 0.78f);
+            messageText.setMaxWidth(Math.min(maxWidth, dp(320)) - dp(26));
+            bubble.addView(messageText);
+            String receiptKey = "receipt_" + normalizeConversationAddress(item[0])
+                    + "_" + Integer.toHexString(content.hashCode());
+            int receiptState = appearance().getInt(receiptKey, 0);
+            String ticks = !sent ? "" : (receiptState >= 2 ? "  ✓✓" :
+                    receiptState == 1 ? "  ✓" : "  ◷");
+            TextView time = text((sent ? "You · " : "") +
+                    fmt.format(new java.util.Date(timestamp)) + ticks, 10);
+            time.setTextColor(sent && receiptState >= 2 ? 0xff7dd3fc :
+                    sent ? 0xffe6efff : (isDarkMode() ? 0xffc6d0d9 : 0xff586575));
+            time.setGravity(android.view.Gravity.END);
+            bubble.addView(time);
+            line.addView(bubble, new LinearLayout.LayoutParams(-2, -2));
+            target.addView(line, new LinearLayout.LayoutParams(-1, -2));
+        }
+        if (end < items.size()) {
+            target.post(() -> renderConversationBatch(address, target, items, end, loadId));
+        } else if (messageScroll != null) {
+            messageScroll.post(() -> {
+                if (loadId == chatLoadVersion && messageScroll != null)
+                    messageScroll.fullScroll(View.FOCUS_DOWN);
+            });
         }
     }
 
@@ -1534,125 +1710,149 @@ public class MainActivity extends Activity {
             if (status != null) status.setText("SMS read permission is required.");
             return;
         }
-        if (currentAddress != null) {
-            loadConversation(currentAddress);
-            return;
-        }
-        if (conversationList == null) return;
-        conversationList.removeAllViews();
-        java.util.LinkedHashMap<String, String[]> latest = new java.util.LinkedHashMap<>();
-        try (Cursor cursor = getContentResolver().query(Telephony.Sms.CONTENT_URI,
-                new String[]{"address","body","date","type","read"}, null, null, "date DESC")) {
-            if (cursor != null) {
-                while (cursor.moveToNext() && latest.size() < 250) {
+        if (!"messages".equals(visibleScreen) || currentAddress != null || conversationList == null) return;
+        int loadId = ++homeLoadVersion;
+        LinearLayout target = conversationList;
+        target.removeAllViews();
+        if (status != null) status.setText("Loading messages…");
+        dataWorker.execute(() -> {
+            java.util.LinkedHashMap<String, String[]> latest = new java.util.LinkedHashMap<>();
+            try (Cursor cursor = getContentResolver().query(Telephony.Sms.CONTENT_URI,
+                    new String[]{"address","body","date","type","read"}, null, null, "date DESC")) {
+                if (cursor != null) while (cursor.moveToNext() && latest.size() < 200) {
                     String address = cursor.getString(0);
-                    String normalized = normalizeConversationAddress(address);
-                    if (!normalized.isEmpty() && !latest.containsKey(normalized))
-                        latest.put(normalized, new String[]{address, cursor.getString(1), cursor.getString(2), cursor.getString(3), cursor.getString(4)});
+                    String key = normalizeConversationAddress(address);
+                    if (!key.isEmpty() && !latest.containsKey(key)) {
+                        latest.put(key, new String[]{address, cursor.getString(1),
+                                cursor.getString(2), cursor.getString(3), cursor.getString(4)});
+                    }
                 }
-            }
-            java.util.ArrayList<java.util.Map.Entry<String,String[]>> ordered = new java.util.ArrayList<>(latest.entrySet());
-            java.util.Collections.sort(ordered, (left,right) -> {
-                boolean lp=hasConversationFlag("pinned",left.getValue()[0]);
-                boolean rp=hasConversationFlag("pinned",right.getValue()[0]);
-                return Boolean.compare(rp,lp);
-            });
-            for (java.util.Map.Entry<String,String[]> entry : ordered) {
-                final String address = entry.getValue()[0];
-                String preview = entry.getValue()[1] == null ? "" : entry.getValue()[1];
-                long stamp = 0L;
-                try { stamp = Long.parseLong(entry.getValue()[2]); } catch (Exception ignored) {}
-                java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault());
-                String when = stamp > 0 ? fmt.format(new java.util.Date(stamp)) : "";
-
-                boolean unread = "1".equals(entry.getValue()[3]) && "0".equals(entry.getValue()[4]);
-                LinearLayout row = new LinearLayout(this);
-                row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(2), dp(11), dp(2), dp(11));
-                row.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-
-                TextView avatar = text("",20);
-                avatar.setGravity(android.view.Gravity.CENTER);
-                styleContactAvatar(avatar,address);
-                row.addView(avatar, new LinearLayout.LayoutParams(dp(48), dp(48)));
-
-                LinearLayout details = new LinearLayout(this);
-                details.setOrientation(LinearLayout.VERTICAL);
-                details.setPadding(dp(12), 0, dp(6), 0);
-                TextView who = text(contactDisplayName(address), 16);
-                who.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-                who.setSingleLine(true);
-                who.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                TextView snippet = text(preview, 14);
-                snippet.setTextColor(isDarkMode() ? 0xffb8c2ce : 0xff667085);
-                snippet.setMaxLines(1);
-                snippet.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                if (unread) {
-                    snippet.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-                    snippet.setTextColor(isDarkMode() ? 0xffe3ebf8 : 0xff35435a);
-                }
-                details.addView(who);
-                details.addView(snippet);
-                row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
-
-                TextView time = text(when, 11);
-                time.setTextColor(isDarkMode() ? 0xffb8c2ce : 0xff667085);
-                row.addView(time);
-                if (unread) {
-                    View unreadDot = new View(this);
-                    android.graphics.drawable.GradientDrawable dotBackground = new android.graphics.drawable.GradientDrawable();
-                    dotBackground.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-                    dotBackground.setColor(0xff4785ff);
-                    unreadDot.setBackground(dotBackground);
-                    LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(8), dp(8));
-                    dotLp.leftMargin = dp(7);
-                    row.addView(unreadDot, dotLp);
-                    row.setContentDescription("Unread message from " + contactDisplayName(address));
-                }
-                boolean pinned = hasConversationFlag("pinned", address);
-                boolean archived = hasConversationFlag("archived", address);
-                boolean group = address != null && (address.contains(",") || address.contains(";"));
-                boolean matches = "Archived".equals(activeFilter) ? archived
-                        : archived ? false
-                        : "Groups".equals(activeFilter) ? group
-                        : "Personal".equals(activeFilter) ? !group : true;
-                if (!matches) continue;
-                row.setTag(contactDisplayName(address) + " " + address + " " + preview);
-                row.setOnClickListener(v -> showConversationScreen(address));
-                row.setOnLongClickListener(v -> {
-                    String pinLabel = hasConversationFlag("pinned", address) ? "Unpin conversation" : "Pin conversation";
-                    String archiveLabel = hasConversationFlag("archived", address) ? "Unarchive conversation" : "Archive conversation";
-                    new AlertDialog.Builder(this).setTitle(address).setItems(new String[]{pinLabel,archiveLabel},(dialog,which)->{
-                        if(which==0)setConversationFlag("pinned",address,!hasConversationFlag("pinned",address));
-                        else setConversationFlag("archived",address,!hasConversationFlag("archived",address));
-                        loadMessages();
-                    }).show();
-                    return true;
+            } catch (Exception error) {
+                runOnUiThread(() -> {
+                    if (loadId == homeLoadVersion && "messages".equals(visibleScreen) && status != null)
+                        status.setText("Unable to read SMS messages: " + error.getMessage());
                 });
-                if(pinned) {
-                    TextView pin=text("PINNED",9); pin.setTextColor(0xff315eea); details.addView(pin,0);
-                }
-                conversationList.addView(row, new LinearLayout.LayoutParams(-1, -2));
+                return;
+            }
+            java.util.ArrayList<String[]> rows = new java.util.ArrayList<>(latest.values());
+            java.util.Collections.sort(rows, (left, right) ->
+                    Boolean.compare(hasConversationFlag("pinned", right[0]),
+                            hasConversationFlag("pinned", left[0])));
+            runOnUiThread(() -> {
+                if (loadId != homeLoadVersion || !"messages".equals(visibleScreen)
+                        || target != conversationList) return;
+                if (status != null) status.setText("");
+                if (rows.isEmpty()) {
+                    TextView empty = text("No conversations yet. Tap + to start.", 15);
+                    empty.setPadding(dp(16), dp(24), dp(16), dp(24));
+                    target.addView(empty);
+                } else renderHomeBatch(target, rows, 0, loadId);
+            });
+        });
+    }
 
-                View divider = new View(this);
-                divider.setBackgroundColor(isDarkMode() ? 0xff303b48 : 0xffe6e9ef);
-                LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(-1, dp(1));
-                dividerLp.leftMargin = dp(60);
-                conversationList.addView(divider, dividerLp);
+    private void renderHomeBatch(LinearLayout target, java.util.ArrayList<String[]> rows,
+            int start, int loadId) {
+        if (loadId != homeLoadVersion || !"messages".equals(visibleScreen)
+                || target != conversationList) return;
+        int end = Math.min(start + 10, rows.size());
+        int visibleCount = 0;
+        String query = search == null ? "" :
+                search.getText().toString().toLowerCase(java.util.Locale.ROOT);
+        for (int i=start;i<end;i++) {
+            String[] entry = rows.get(i);
+            final String address = entry[0];
+            boolean pinned = hasConversationFlag("pinned", address);
+            boolean archived = hasConversationFlag("archived", address);
+            boolean group = address != null && (address.contains(",") || address.contains(";"));
+            boolean matches = "Archived".equals(activeFilter) ? archived
+                    : !archived && ("Groups".equals(activeFilter) ? group :
+                    "Personal".equals(activeFilter) ? !group : true);
+            if (!matches) continue;
+            visibleCount++;
+            String preview = entry[1] == null ? "" : entry[1];
+            long stamp = 0;
+            try { stamp = Long.parseLong(entry[2]); } catch (Exception ignored) { }
+            String when = stamp > 0 ?
+                    new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+                            .format(new java.util.Date(stamp)) : "";
+            boolean unread = "1".equals(entry[3]) && "0".equals(entry[4]);
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(2), dp(11), dp(2), dp(11));
+            TextView avatar = text("", 20);
+            avatar.setGravity(android.view.Gravity.CENTER);
+            styleContactAvatar(avatar, address);
+            row.addView(avatar, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            LinearLayout details = new LinearLayout(this);
+            details.setOrientation(LinearLayout.VERTICAL);
+            details.setPadding(dp(12), 0, dp(6), 0);
+            TextView name = text(contactDisplayName(address), 16);
+            name.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            TextView snippet = text(preview, 14);
+            snippet.setTextColor(isDarkMode() ? 0xffb8c2ce : 0xff667085);
+            snippet.setSingleLine(true);
+            snippet.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            if (unread) {
+                snippet.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+                snippet.setTextColor(isDarkMode() ? 0xffe3ebf8 : 0xff35435a);
             }
-            if (conversationList.getChildCount() == 0) {
-                String label = latest.isEmpty() ? "No conversations yet. Tap + to start."
-                        : "No " + activeFilter.toLowerCase(java.util.Locale.ROOT) + " conversations.";
-                TextView empty = text(label, 15);
-                empty.setGravity(android.view.Gravity.CENTER);
-                empty.setPadding(dp(16), dp(30), dp(16), dp(30));
-                conversationList.addView(empty);
+            if (pinned) {
+                TextView pin = text("PINNED", 9);
+                pin.setTextColor(0xff315eea);
+                details.addView(pin);
             }
-            if (search != null && search.getText() != null && search.length() > 0)
-                filterConversationRows(search.getText().toString());
-            status.setText("");
-        } catch (Exception error) {
-            status.setText("Unable to read SMS messages: " + error.getMessage());
+            details.addView(name);
+            details.addView(snippet);
+            row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView time = text(when, 11);
+            time.setTextColor(isDarkMode() ? 0xffb8c2ce : 0xff667085);
+            row.addView(time);
+            if (unread) {
+                View unreadDot = new View(this);
+                android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+                dot.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                dot.setColor(0xff4785ff);
+                unreadDot.setBackground(dot);
+                LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(8), dp(8));
+                dotLp.leftMargin = dp(7);
+                row.addView(unreadDot, dotLp);
+            }
+            row.setTag((contactDisplayName(address) + " " + address + " " + preview)
+                    .toLowerCase(java.util.Locale.ROOT));
+            row.setVisibility(row.getTag().toString().contains(query) ? View.VISIBLE : View.GONE);
+            row.setOnClickListener(v -> showConversationScreen(address));
+            row.setOnLongClickListener(v -> {
+                String pinLabel = hasConversationFlag("pinned", address)
+                        ? "Unpin conversation" : "Pin conversation";
+                String archiveLabel = hasConversationFlag("archived", address)
+                        ? "Unarchive conversation" : "Archive conversation";
+                new AlertDialog.Builder(this).setTitle(contactDisplayName(address))
+                        .setItems(new String[]{pinLabel, archiveLabel}, (dialog, selected) -> {
+                            if (selected == 0) setConversationFlag("pinned", address,
+                                    !hasConversationFlag("pinned", address));
+                            else setConversationFlag("archived", address,
+                                    !hasConversationFlag("archived", address));
+                            loadMessages();
+                        }).show();
+                return true;
+            });
+            target.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            row.post(() -> bindContactPresentation(address, avatar, name));
+            View divider = new View(this);
+            divider.setBackgroundColor(isDarkMode() ? 0xff303b48 : 0xffe6e9ef);
+            LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(-1, dp(1));
+            dividerLp.leftMargin = dp(60);
+            target.addView(divider, dividerLp);
+        }
+        if (end < rows.size()) target.post(() -> renderHomeBatch(target, rows, end, loadId));
+        else if (target.getChildCount() == 0) {
+            TextView empty = text("No " + activeFilter.toLowerCase(java.util.Locale.ROOT) + " conversations.", 15);
+            empty.setGravity(android.view.Gravity.CENTER);
+            empty.setPadding(dp(12), dp(30), dp(12), dp(30));
+            target.addView(empty);
         }
     }
 
