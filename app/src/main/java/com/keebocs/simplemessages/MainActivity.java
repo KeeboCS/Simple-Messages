@@ -606,15 +606,20 @@ public class MainActivity extends Activity {
         currentAddress = address;
         composingNew = address == null;
         basePage(address == null ? "New message" : address, true);
+        page.setBackgroundColor(0xff101820);
+        status.setTextColor(0xffc2d1de);
+        page.setPadding(dp(10), dp(10), dp(10), dp(9));
 
-        // Replace the old bulky gray-button toolbar with the approved compact chat header.
+        // Dark conversation header from approved three-screen design.
         page.removeViewAt(0); // generic toolbar
         LinearLayout chatHeader = new LinearLayout(this);
         chatHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        chatHeader.setPadding(0, dp(3), 0, dp(12));
+        chatHeader.setPadding(dp(2), dp(4), dp(2), dp(12));
+        chatHeader.setBackgroundColor(0xff101820);
 
         TextView back = text("‹", 32);
         back.setGravity(android.view.Gravity.CENTER);
+        back.setTextColor(0xffffffff);
         back.setOnClickListener(v -> showHomeScreen());
         chatHeader.addView(back, new LinearLayout.LayoutParams(dp(38), dp(44)));
 
@@ -632,17 +637,19 @@ public class MainActivity extends Activity {
         contactTitle.setSingleLine(true);
         contactTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         contactTitle.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        contactTitle.setTextColor(0xfff8fafc);
         if (address != null) chatHeader.post(() -> bindContactPresentation(address, avatar, contactTitle));
         TextView contactNumber = text(address == null ? "Choose recipient" : address, 11);
         contactNumber.setSingleLine(true);
         contactNumber.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        contactNumber.setTextColor(isDarkMode() ? 0xffb8c2ce : 0xff667085);
+        contactNumber.setTextColor(0xffaebdd0);
         contactBlock.addView(contactTitle);
         contactBlock.addView(contactNumber);
         chatHeader.addView(contactBlock, new LinearLayout.LayoutParams(0, -2, 1));
 
         TextView call = text("☎", 21);
         call.setGravity(android.view.Gravity.CENTER);
+        call.setTextColor(0xfff6f8fc);
         call.setOnClickListener(v -> {
             if (currentAddress != null) {
                 try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + currentAddress))); }
@@ -653,6 +660,8 @@ public class MainActivity extends Activity {
 
         TextView more = text("⋮", 25);
         more.setGravity(android.view.Gravity.CENTER);
+        more.setTextColor(0xfff6f8fc);
+        more.setContentDescription("Conversation settings");
         more.setOnClickListener(v -> showConversationSettings());
         chatHeader.addView(more, new LinearLayout.LayoutParams(dp(36), dp(44)));
         page.addView(chatHeader, 0);
@@ -700,11 +709,12 @@ public class MainActivity extends Activity {
         composerRow.setPadding(0, dp(8), 0, dp(5));
 
         TextView attach = toolbarIcon("+", "Add a picture", 27);
+        attach.setTextColor(0xfff7f8fd);
         attach.setOnClickListener(v -> chooseMmsImage());
         composerRow.addView(attach, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
         body = new EditText(this);
-        body.setHint("Message");
+        body.setHint("Text message");
         body.setSingleLine(false);
         body.setMinLines(1);
         body.setMaxLines(8);
@@ -712,15 +722,15 @@ public class MainActivity extends Activity {
                 android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE |
                 android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         body.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NONE);
-        body.setTextColor(isDarkMode() ? 0xfff6f8fc : 0xff202a36);
-        body.setHintTextColor(isDarkMode() ? 0xff9eaec3 : 0xff667085);
+        body.setTextColor(0xfff6f8fc);
+        body.setHintTextColor(0xffaebbd0);
         body.setTextSize(16);
         body.setMinHeight(dp(46));
         body.setPadding(dp(14), dp(10), dp(14), dp(10));
         android.graphics.drawable.GradientDrawable inputBg = new android.graphics.drawable.GradientDrawable();
         inputBg.setCornerRadius(dp(24));
-        inputBg.setColor(isDarkMode() ? 0xff26384c : 0xffffffff);
-        inputBg.setStroke(dp(1), isDarkMode() ? 0xff38506a : 0xffd8e0ed);
+        inputBg.setColor(0xff29323b);
+        inputBg.setStroke(dp(1), 0xff3b4656);
         body.setBackground(inputBg);
         body.setOnFocusChangeListener((v, hasFocus) -> {
             if (hasFocus && messageScroll != null) {
@@ -747,6 +757,7 @@ public class MainActivity extends Activity {
         sendLp.leftMargin = dp(8);
         composerRow.addView(send, sendLp);
         page.addView(composerRow);
+        composerRow.setBackgroundColor(0xff101820);
         if (messageScroll != null) messageScroll.setBackground(null);
         applyAppearance();
         if (address != null) {
@@ -835,7 +846,7 @@ public class MainActivity extends Activity {
         int outgoing = appearance().getInt(conversationKey("outgoing", address),
                 appearance().getInt("bubble_outgoing", 0xff2864e8));
         int incoming = appearance().getInt(conversationKey("incoming", address),
-                appearance().getInt("bubble_incoming", isDarkMode() ? 0xff263746 : 0xffffffff));
+                appearance().getInt("bubble_incoming", 0xff303744));
         String chatFont = appearance().getString(conversationKey("font", address), "Use global font");
         String effectiveFont = "Use global font".equals(chatFont)
                 ? appearance().getString("font", "System default") : chatFont;
@@ -853,6 +864,31 @@ public class MainActivity extends Activity {
         java.text.SimpleDateFormat fmt =
                 new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault());
         int end = Math.min(start + 12, items.size());
+        if (start == 0 && !items.isEmpty()) {
+            long firstStamp = 0L;
+            try { firstStamp = Long.parseLong(items.get(0)[3]); } catch (Exception ignored) {}
+            java.text.SimpleDateFormat dayFmt =
+                    new java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault());
+            java.text.SimpleDateFormat cmp =
+                    new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.getDefault());
+            String day = firstStamp > 0 && cmp.format(new java.util.Date(firstStamp))
+                    .equals(cmp.format(new java.util.Date()))
+                    ? "Today" : dayFmt.format(new java.util.Date(firstStamp));
+            TextView dateChip = text(day, 12);
+            dateChip.setTextColor(0xffffffff);
+            dateChip.setGravity(android.view.Gravity.CENTER);
+            dateChip.setPadding(dp(15), dp(5), dp(15), dp(5));
+            android.graphics.drawable.GradientDrawable pill =
+                    new android.graphics.drawable.GradientDrawable();
+            pill.setColor(0xc02c3342);
+            pill.setCornerRadius(dp(20));
+            dateChip.setBackground(pill);
+            LinearLayout.LayoutParams dateLp = new LinearLayout.LayoutParams(-2, -2);
+            dateLp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+            dateLp.topMargin = dp(12);
+            dateLp.bottomMargin = dp(16);
+            target.addView(dateChip, dateLp);
+        }
         for (int i=start;i<end;i++) {
             String[] item = items.get(i);
             boolean sent = String.valueOf(Telephony.Sms.MESSAGE_TYPE_SENT).equals(item[2]);
@@ -867,7 +903,7 @@ public class MainActivity extends Activity {
             bubble.setPadding(dp(13), dp(9), dp(13), dp(8));
             bubble.setBackground(new MessageBubbleDrawable(sent ? outgoing : incoming, sent));
             TextView messageText = text(content, chatSize);
-            messageText.setTextColor(sent ? 0xffffffff : (isDarkMode() ? 0xfff5f7fa : 0xff18212b));
+            messageText.setTextColor(0xfff5f7fa);
             messageText.setTypeface(messageFace,
                     bold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
             // Link detection is deferred to avoid expensive link scanning on every message.
@@ -883,7 +919,7 @@ public class MainActivity extends Activity {
             TextView time = text((sent ? "You · " : "") +
                     fmt.format(new java.util.Date(timestamp)) + ticks, 10);
             time.setTextColor(sent && receiptState >= 2 ? 0xff7dd3fc :
-                    sent ? 0xffe6efff : (isDarkMode() ? 0xffc6d0d9 : 0xff586575));
+                    sent ? 0xffe6efff : 0xffc6d0d9);
             time.setGravity(android.view.Gravity.END);
             bubble.addView(time);
             line.addView(bubble, new LinearLayout.LayoutParams(-2, -2));
@@ -1180,16 +1216,22 @@ public class MainActivity extends Activity {
 
     private void applyConversationAppearance(String address) {
         if (address == null || messageScroll == null) return;
+        int brightness = appearance().getInt(conversationKey("brightness", address), 88);
+        int blur = appearance().getInt(conversationKey("blur", address), 0);
         java.io.File photo = conversationWallpaperFile(address);
-        if (!photo.exists()) return;
-        android.graphics.Bitmap bitmap = renderConversationWallpaper(photo,
-                appearance().getInt(conversationKey("brightness", address), 100),
-                appearance().getInt(conversationKey("blur", address), 0));
-        if (bitmap != null) {
-            android.graphics.drawable.BitmapDrawable drawable = new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
-            drawable.setGravity(android.view.Gravity.FILL);
-            messageScroll.setBackground(drawable);
+        if (photo.exists()) {
+            android.graphics.Bitmap bitmap = renderConversationWallpaper(photo, brightness, blur);
+            if (bitmap != null) {
+                android.graphics.drawable.BitmapDrawable bg =
+                        new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+                bg.setGravity(android.view.Gravity.FILL);
+                messageScroll.setBackground(bg);
+                return;
+            }
         }
+        String builtIn = appearance().getString(conversationKey("builtin", address), "mountain");
+        if ("none".equals(builtIn)) messageScroll.setBackgroundColor(0xff142133);
+        else messageScroll.setBackground(new ScenicLakeDrawable(builtIn, brightness, blur));
     }
 
     private void showWallpaperPreview() {
@@ -1513,7 +1555,7 @@ public class MainActivity extends Activity {
 
     private void applyAppearance() {
         if (body == null) return;
-        boolean dark = isDarkMode();
+        boolean dark = isDarkMode() || "chat".equals(visibleScreen);
         int foreground = dark ? 0xfff4f4f4 : 0xff202124;
         int size = appearance().getInt("font_size", 16);
         String font = appearance().getString("font", "System default");
@@ -1534,7 +1576,9 @@ public class MainActivity extends Activity {
         body.setTextColor(foreground);
         body.setTextSize(size);
         body.setTypeface(face, style);
-        if (rootLayout != null) rootLayout.setBackgroundColor(dark ? 0xff121212 : 0xfffafafa);
+        if (rootLayout != null)
+            rootLayout.setBackgroundColor("chat".equals(visibleScreen) ? 0xff101820 :
+                    (dark ? 0xff121212 : 0xfffafafa));
         if (messageScroll != null) messageScroll.setBackgroundColor(dark ? 0xff101820 : 0xffeef2f7);
         try {
             java.io.File photo = new java.io.File(getFilesDir(), "message_background");
