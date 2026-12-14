@@ -545,8 +545,29 @@ public class MainActivity extends Activity {
         }
     }
 
+    private android.content.SharedPreferences simPrefs() { return getSharedPreferences("sim_customization", MODE_PRIVATE); }
+    private String simPrefKey(String kind, int slot) { return kind + "_" + slot; }
+    private String simDisplayName(SubscriptionInfo info) {
+        int slot = info == null ? 0 : Math.max(0, info.getSimSlotIndex());
+        String custom = simPrefs().getString(simPrefKey("name", slot), "");
+        if (!custom.trim().isEmpty()) return custom;
+        if (info != null && info.getDisplayName() != null) return info.getDisplayName().toString();
+        return "SIM " + (slot + 1);
+    }
+    private int simAccentColor(int slot) {
+        int fallback = slot == 1 ? 0xff0d9488 : 0xff2864e8;
+        return simPrefs().getInt(simPrefKey("color", slot), fallback);
+    }
     private String lastFourForSim(SubscriptionInfo info) {
-        if (info == null || !allowed(Manifest.permission.READ_PHONE_NUMBERS)) return "••••";
+        if (info == null) return "••••";
+        int slot = Math.max(0, info.getSimSlotIndex());
+        if (!simPrefs().getBoolean("show_last_four", true)) return "";
+        String manual = simPrefs().getString(simPrefKey("manual_number", slot), "");
+        if (manual.trim().length() >= 4) {
+            String digits = manual.replaceAll("[^0-9]", "");
+            if (digits.length() >= 4) return "••" + digits.substring(digits.length() - 4);
+        }
+        if (!allowed(Manifest.permission.READ_PHONE_NUMBERS)) return "••••";
         try {
             String phone = info.getNumber();
             if (Build.VERSION.SDK_INT >= 33) {
@@ -578,10 +599,10 @@ public class MainActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(android.view.Gravity.CENTER);
         int slot = info == null ? -1 : info.getSimSlotIndex();
-        int accent = slot == 1 ? 0xff0d9488 : 0xff2864e8;
+        int accent = simAccentColor(Math.max(0, slot));
 
         TextView simIcon = new TextView(this);
-        simIcon.setText(info == null ? "SIM" : "SIM " + (slot + 1));
+        simIcon.setText(info == null ? "SIM" : simDisplayName(info));
         simIcon.setTextSize(10);
         simIcon.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         simIcon.setTextColor(accent);
@@ -653,7 +674,7 @@ public class MainActivity extends Activity {
         digitsLp.topMargin = dp(3);
         card.addView(digits, digitsLp);
         if (expanded && info != null) {
-            TextView label = text("SIM " + (slot + 1), 10);
+            TextView label = text(simDisplayName(info), 10);
             label.setGravity(android.view.Gravity.CENTER);
             card.addView(label);
         }
@@ -695,8 +716,7 @@ public class MainActivity extends Activity {
                     row.setPadding(dp(10), dp(6), dp(10), dp(6));
                     row.addView(makeSimCard(item, true), new LinearLayout.LayoutParams(dp(76), -2));
                     if (item != null) {
-                        CharSequence name = item.getDisplayName();
-                        TextView details = text((name == null ? "SIM" : name.toString())
+                        TextView details = text(simDisplayName(item)
                                 + " · slot " + (item.getSimSlotIndex() + 1), 14);
                         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
                         lp.leftMargin = dp(8);
@@ -706,6 +726,7 @@ public class MainActivity extends Activity {
                 }
             };
             simSelector.setAdapter(adapter);
+            simSelector.setVisibility(activeSims.size() > 1 ? View.VISIBLE : View.GONE);
             int savedSubId = getPreferences(MODE_PRIVATE).getInt("sms_sub_id", SmsManager.getDefaultSmsSubscriptionId());
             for (int i = 0; i < activeSims.size(); i++) {
                 if (activeSims.get(i).getSubscriptionId() == savedSubId) {
@@ -1019,7 +1040,7 @@ public class MainActivity extends Activity {
     }
 
     private void showSettings() {
-        String[] choices = {"Light / dark theme", "Font style", "Import TTF / OTF font", "Font size", "Bold / regular", "Choose background photo", "Background: full / half screen", "Remove background photo", "SIM & SMS settings", "Outgoing bubble color", "Incoming bubble color"};
+        String[] choices = {"Light / dark theme", "Font style", "Import TTF / OTF font", "Font size", "Bold / regular", "Choose background photo", "Background: full / half screen", "Remove background photo", "SIM & SMS settings", "Customize SIM cards", "Outgoing bubble color", "Incoming bubble color"};
         new AlertDialog.Builder(this).setTitle("Settings").setItems(choices, (dialog, which) -> {
             switch (which) {
                 case 0:
@@ -1064,8 +1085,9 @@ public class MainActivity extends Activity {
                     applyAppearance();
                     break;
                 case 8: openSimSettings(); break;
-                case 9: chooseBubbleColor(true); break;
-                case 10: chooseBubbleColor(false); break;
+                case 9: showSimCustomization(); break;
+                case 10: chooseBubbleColor(true); break;
+                case 11: chooseBubbleColor(false); break;
             }
         }).setNegativeButton("Close", null).show();
     }
@@ -1160,6 +1182,69 @@ public class MainActivity extends Activity {
     }
 
     
+
+    private void showSimCustomization() {
+        if (Build.VERSION.SDK_INT < 22) {
+            Toast.makeText(this, "SIM customization requires Android 5.1 or newer.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        java.util.List<SubscriptionInfo> sims = activeSims;
+        if (sims == null || sims.isEmpty()) {
+            Toast.makeText(this, "No active SIM cards were found. Check phone permissions first.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        String[] choices = new String[sims.size() + 1];
+        for (int i=0;i<sims.size();i++) choices[i] = simDisplayName(sims.get(i)) + " (slot " + (sims.get(i).getSimSlotIndex()+1) + ")";
+        choices[sims.size()] = "Display options";
+        new AlertDialog.Builder(this).setTitle("Customize SIM cards").setItems(choices,(d,which)->{
+            if (which == sims.size()) { showSimDisplayOptions(); return; }
+            SubscriptionInfo info = sims.get(which);
+            int slot = Math.max(0, info.getSimSlotIndex());
+            EditText name = new EditText(this);
+            name.setSingleLine(true);
+            name.setHint("SIM name (e.g. Rogers)");
+            name.setText(simPrefs().getString(simPrefKey("name",slot), ""));
+            String[] colors = {"Blue","Green","Purple","Orange","Red","Teal","Pink"};
+            int[] values = {0xff2864e8,0xff238653,0xff7654c8,0xffd97706,0xffdc3545,0xff0d9488,0xffd14f78};
+            int selected = 0, current = simAccentColor(slot);
+            for(int i=0;i<values.length;i++) if(values[i]==current) selected=i;
+            final int[] chosen = {selected};
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(dp(16),dp(8),dp(16),0);
+            box.addView(text("Display name",13));
+            box.addView(name);
+            Button color = new Button(this);
+            color.setText("SIM color: "+colors[selected]);
+            color.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("SIM color").setItems(colors,(cd,ci)->{
+                chosen[0]=ci; color.setText("SIM color: "+colors[ci]);
+            }).show());
+            box.addView(color);
+            EditText manual = new EditText(this);
+            manual.setSingleLine(true);
+            manual.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+            manual.setHint("Optional phone number (for last four digits)");
+            manual.setText(simPrefs().getString(simPrefKey("manual_number",slot),""));
+            box.addView(text("Manual number (used only if Android can't read it)",12));
+            box.addView(manual);
+            new AlertDialog.Builder(this).setTitle(choices[which]).setView(box)
+                    .setPositiveButton("Save",(sd,sw)->{
+                        simPrefs().edit().putString(simPrefKey("name",slot),name.getText().toString().trim())
+                                .putInt(simPrefKey("color",slot),values[chosen[0]])
+                                .putString(simPrefKey("manual_number",slot),manual.getText().toString().trim()).apply();
+                        refreshSimChoices();
+                    }).setNegativeButton("Cancel",null).show();
+        }).setNegativeButton("Close",null).show();
+    }
+
+    private void showSimDisplayOptions() {
+        boolean show = simPrefs().getBoolean("show_last_four",true);
+        new AlertDialog.Builder(this).setTitle("SIM display options")
+                .setMultiChoiceItems(new String[]{"Show last four phone-number digits"},new boolean[]{show},(d,which,checked)->{
+                    simPrefs().edit().putBoolean("show_last_four",checked).apply();
+                    refreshSimChoices();
+                }).setPositiveButton("Done",null).show();
+    }
 
     private void openSimSettings() {
         // Jump directly to Android's SIM settings so the user does not need
