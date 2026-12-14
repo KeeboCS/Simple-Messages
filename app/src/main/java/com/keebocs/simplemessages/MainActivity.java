@@ -392,6 +392,9 @@ public class MainActivity extends Activity {
                 messageText.setTextColor(sent ? 0xffffffff : (appearance().getBoolean("dark", false) ? 0xfff5f7fa : 0xff18212b));
                 messageText.setTypeface(selectedMessageTypeface(),
                         appearance().getBoolean("bold", false) ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                android.text.util.Linkify.addLinks(messageText, android.text.util.Linkify.WEB_URLS);
+                messageText.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+                messageText.setLinksClickable(true);
                 bubble.addView(messageText);
 
                 java.text.SimpleDateFormat timeFormat = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault());
@@ -730,9 +733,13 @@ public class MainActivity extends Activity {
             String recipient = data.getSchemeSpecificPart();
             if (recipient != null) number.setText(recipient);
         }
-        if (Intent.ACTION_SENDTO.equals(intent.getAction()) && body != null) {
-            String text = intent.getStringExtra("sms_body");
-            if (text != null) body.setText(text);
+        if (body != null && Intent.ACTION_SENDTO.equals(intent.getAction())) {
+            String sharedText = intent.getStringExtra("sms_body");
+            if (sharedText != null) body.setText(sharedText);
+        } else if (body != null && Intent.ACTION_SEND.equals(intent.getAction())
+                && "text/plain".equals(intent.getType())) {
+            CharSequence shared = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+            if (shared != null) body.setText(shared);
         }
     }
 
