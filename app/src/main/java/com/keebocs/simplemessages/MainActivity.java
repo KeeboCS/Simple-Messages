@@ -429,6 +429,7 @@ public class MainActivity extends Activity {
         sendLp.leftMargin = dp(8);
         composerRow.addView(send, sendLp);
         page.addView(composerRow);
+        if (messageScroll != null) messageScroll.setBackground(null);
         applyAppearance();
         if (address != null) {
             applyConversationAppearance(address);
