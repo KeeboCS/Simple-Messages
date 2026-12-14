@@ -3,7 +3,7 @@ def keyPath = System.getenv('BETA_KEYSTORE_PATH')
 android {
  namespace 'com.keebocs.simplemessages'
  compileSdk 35
- defaultConfig { applicationId 'com.keebocs.simplemessages.beta'; minSdk 26; targetSdk 35; versionCode 6; versionName '0.4.2-beta' }
+ defaultConfig { applicationId 'com.keebocs.simplemessages.beta'; minSdk 26; targetSdk 35; versionCode 7; versionName '0.5-beta' }
  signingConfigs { if (keyPath) { betaRelease { storeFile file(keyPath); storePassword System.getenv('BETA_STORE_PASSWORD'); keyAlias System.getenv('BETA_KEY_ALIAS'); keyPassword System.getenv('BETA_KEY_PASSWORD') } } }
  buildTypes { release { if (keyPath) signingConfig signingConfigs.betaRelease } }
 }
