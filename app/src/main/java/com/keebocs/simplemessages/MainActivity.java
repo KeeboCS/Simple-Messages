@@ -907,6 +907,7 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (request == REQUEST_DEFAULT_SMS) requestSmsPermissions();
+        if (request == PICK_BACKGROUND && result != RESULT_OK) pendingConversationWallpaper = null;
         if (result == RESULT_OK && data != null && data.getData() != null
                 && (request == PICK_BACKGROUND || request == PICK_FONT)) {
             try {
