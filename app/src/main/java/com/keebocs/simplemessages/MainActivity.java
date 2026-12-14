@@ -496,10 +496,21 @@ public class MainActivity extends Activity {
                 bubble.setPadding(dp(13), dp(9), dp(13), dp(8));
                 bubble.setBackground(new MessageBubbleDrawable(sent ? outgoing : incoming, sent));
 
-                TextView messageText = text(content == null ? "" : content, appearance().getInt("font_size", 16));
+                String chatFont = appearance().getString(conversationKey("font", address), "Use global font");
+                String globalFont = appearance().getString("font", "System default");
+                String effectiveFont = "Use global font".equals(chatFont) ? globalFont : chatFont;
+                android.graphics.Typeface messageFace = selectedMessageTypeface();
+                if ("System default".equals(effectiveFont)) messageFace = android.graphics.Typeface.DEFAULT;
+                else if ("Modern".equals(effectiveFont)) messageFace = android.graphics.Typeface.create("sans-serif-light",0);
+                else if ("Classic".equals(effectiveFont)) messageFace = android.graphics.Typeface.SERIF;
+                else if ("Rounded".equals(effectiveFont)) messageFace = android.graphics.Typeface.create("sans-serif-rounded",0);
+                else if ("Handwritten".equals(effectiveFont)) messageFace = android.graphics.Typeface.create("casual",0);
+                else if ("Monospace".equals(effectiveFont)) messageFace = android.graphics.Typeface.MONOSPACE;
+                int chatSize = appearance().getInt(conversationKey("font_size", address), appearance().getInt("font_size",16));
+                boolean chatBold = appearance().getBoolean(conversationKey("bold", address), appearance().getBoolean("bold",false));
+                TextView messageText = text(content == null ? "" : content, chatSize);
                 messageText.setTextColor(sent ? 0xffffffff : (appearance().getBoolean("dark", false) ? 0xfff5f7fa : 0xff18212b));
-                messageText.setTypeface(selectedMessageTypeface(),
-                        appearance().getBoolean("bold", false) ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                messageText.setTypeface(messageFace, chatBold ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
                 android.text.util.Linkify.addLinks(messageText, android.text.util.Linkify.WEB_URLS);
                 messageText.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
                 messageText.setLinksClickable(true);
@@ -883,23 +894,103 @@ public class MainActivity extends Activity {
     }
     private void showConversationSettings() {
         if(currentAddress==null) { showSettings(); return; }
-        String[] choices={"Choose conversation wallpaper","Wallpaper brightness, blur & preview","Remove conversation wallpaper","Outgoing bubble color","Incoming bubble color","Reset this conversation's appearance"};
+        String[] choices={"Choose conversation wallpaper","Wallpaper brightness, blur & preview","Conversation font & preview","Remove conversation wallpaper","Outgoing bubble color","Incoming bubble color","Reset this conversation's appearance"};
         new AlertDialog.Builder(this).setTitle("Conversation settings").setItems(choices,(dialog,which)->{
             switch(which) {
                 case 0: pendingConversationWallpaper=currentAddress; chooseDocument("image/*",PICK_BACKGROUND); break;
                 case 1: showWallpaperPreview(); break;
-                case 2: conversationWallpaperFile(currentAddress).delete(); applyAppearance(); break;
-                case 3: chooseConversationBubbleColor(true); break;
-                case 4: chooseConversationBubbleColor(false); break;
-                case 5:
+                case 2: showConversationFontSettings(); break;
+                case 3: conversationWallpaperFile(currentAddress).delete(); applyAppearance(); break;
+                case 4: chooseConversationBubbleColor(true); break;
+                case 5: chooseConversationBubbleColor(false); break;
+                case 6:
                     appearance().edit().remove(conversationKey("outgoing",currentAddress))
                             .remove(conversationKey("incoming",currentAddress))
                             .remove(conversationKey("brightness",currentAddress))
-                            .remove(conversationKey("blur",currentAddress)).apply();
+                            .remove(conversationKey("blur",currentAddress))
+                            .remove(conversationKey("font",currentAddress))
+                            .remove(conversationKey("font_size",currentAddress))
+                            .remove(conversationKey("bold",currentAddress)).apply();
                     conversationWallpaperFile(currentAddress).delete(); applyAppearance(); loadConversation(currentAddress); break;
             }
         }).setNegativeButton("Close",null).show();
     }
+    private void showConversationFontSettings() {
+        if (currentAddress == null) return;
+        final String address = currentAddress;
+        String[] fonts = {"Use global font", "System default", "Modern", "Classic", "Rounded", "Handwritten", "Monospace", "Custom"};
+        String savedFont = appearance().getString(conversationKey("font", address), "Use global font");
+        int selectedFont = 0;
+        for (int i=0;i<fonts.length;i++) if (fonts[i].equals(savedFont)) selectedFont=i;
+        int savedSize = appearance().getInt(conversationKey("font_size", address), appearance().getInt("font_size",16));
+        boolean savedBold = appearance().getBoolean(conversationKey("bold", address), appearance().getBoolean("bold",false));
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16),dp(8),dp(16),dp(4));
+        TextView preview = new TextView(this);
+        preview.setText("Preview message\nThis is how your messages will look.");
+        preview.setTextSize(savedSize);
+        preview.setPadding(dp(14),dp(12),dp(14),dp(12));
+        preview.setBackground(roundDrawable(0xffe8edf5,dp(16)));
+        content.addView(preview,new LinearLayout.LayoutParams(-1,-2));
+        TextView fontLabel = text("Font: " + fonts[selectedFont],14);
+        content.addView(fontLabel);
+        Button fontButton = new Button(this);
+        fontButton.setText("Choose font");
+        content.addView(fontButton);
+        final int[] fontChoice={selectedFont};
+        TextView sizeLabel = text("Font size: "+savedSize+" sp",14);
+        content.addView(sizeLabel);
+        SeekBar size = new SeekBar(this);
+        size.setMax(20); size.setProgress(savedSize-12);
+        content.addView(size);
+        android.widget.CheckBox bold = new android.widget.CheckBox(this);
+        bold.setText("Bold text");
+        bold.setChecked(savedBold);
+        content.addView(bold);
+        Runnable updatePreview = () -> {
+            String name=fonts[fontChoice[0]];
+            android.graphics.Typeface face;
+            if ("Use global font".equals(name)) face=selectedMessageTypeface();
+            else if ("Modern".equals(name)) face=android.graphics.Typeface.create("sans-serif-light",0);
+            else if ("Classic".equals(name)) face=android.graphics.Typeface.SERIF;
+            else if ("Rounded".equals(name)) face=android.graphics.Typeface.create("sans-serif-rounded",0);
+            else if ("Handwritten".equals(name)) face=android.graphics.Typeface.create("casual",0);
+            else if ("Monospace".equals(name)) face=android.graphics.Typeface.MONOSPACE;
+            else if ("Custom".equals(name)) {
+                android.graphics.Typeface custom=selectedMessageTypeface();
+                face=custom;
+            } else face=android.graphics.Typeface.DEFAULT;
+            preview.setTypeface(face,bold.isChecked()?android.graphics.Typeface.BOLD:android.graphics.Typeface.NORMAL);
+            preview.setTextSize(size.getProgress()+12);
+            fontLabel.setText("Font: "+name);
+            sizeLabel.setText("Font size: "+(size.getProgress()+12)+" sp");
+        };
+        fontButton.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Conversation font")
+                .setItems(fonts,(d,which)->{fontChoice[0]=which;updatePreview.run();}).show());
+        size.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int value,boolean fromUser){updatePreview.run();}
+            public void onStartTrackingTouch(SeekBar s){}
+            public void onStopTrackingTouch(SeekBar s){}
+        });
+        bold.setOnCheckedChangeListener((button,checked)->updatePreview.run());
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Conversation font & preview").setView(content)
+                .setPositiveButton("Apply",(d,which)->{
+                    android.content.SharedPreferences.Editor edit=appearance().edit();
+                    if(fontChoice[0]==0) edit.remove(conversationKey("font",address));
+                    else edit.putString(conversationKey("font",address),fonts[fontChoice[0]]);
+                    edit.putInt(conversationKey("font_size",address),size.getProgress()+12);
+                    edit.putBoolean(conversationKey("bold",address),bold.isChecked()).apply();
+                    if(currentAddress!=null && normalizeConversationAddress(currentAddress).equals(normalizeConversationAddress(address))) loadConversation(address);
+                }).setNeutralButton("Use global settings",(d,which)->{
+                    appearance().edit().remove(conversationKey("font",address))
+                            .remove(conversationKey("font_size",address)).remove(conversationKey("bold",address)).apply();
+                    if(currentAddress!=null && normalizeConversationAddress(currentAddress).equals(normalizeConversationAddress(address))) loadConversation(address);
+                }).setNegativeButton("Cancel",null).create();
+        dialog.show();
+        updatePreview.run();
+    }
+
     private void chooseConversationBubbleColor(boolean outgoing) {
         String[] names={"Default blue","Sky blue","Teal","Purple","Rose","Slate","Green"};
         int[] colors={0xff2864e8,0xff1687d9,0xff0d9488,0xff7654c8,0xffd14f78,0xff526273,0xff238653};
