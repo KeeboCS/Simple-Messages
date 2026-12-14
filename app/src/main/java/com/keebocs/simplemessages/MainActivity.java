@@ -222,14 +222,49 @@ public class MainActivity extends Activity {
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
         toolbar.setMinimumHeight(dp(50));
-        TextView heading = text("Simple Messages",
-                displaySize == 0 ? 23 : displaySize == 1 ? 25 : 28);
+        TextView appIcon = text("▤", 22);
+        appIcon.setTextColor(0xffffffff);
+        appIcon.setGravity(android.view.Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable logo =
+                new android.graphics.drawable.GradientDrawable(
+                        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                        new int[]{0xff0872f7, 0xff6653ee});
+        logo.setCornerRadius(dp(13));
+        appIcon.setBackground(logo);
+        LinearLayout.LayoutParams appIconLp =
+                new LinearLayout.LayoutParams(dp(44), dp(44));
+        appIconLp.rightMargin = dp(11);
+        toolbar.addView(appIcon, appIconLp);
+        TextView heading = text("Messages",
+                displaySize == 0 ? 25 : displaySize == 1 ? 27 : 29);
         heading.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         heading.setTextColor(primary);
         heading.setSingleLine(true);
         heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
         toolbar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
 
+        ImageView searchAction = new ImageView(this);
+        searchAction.setImageResource(android.R.drawable.ic_menu_search);
+        searchAction.setColorFilter(0xff24344b);
+        searchAction.setContentDescription("Search conversations");
+        searchAction.setPadding(dp(9), dp(9), dp(9), dp(9));
+        searchAction.setOnClickListener(v -> {
+            if (search == null) return;
+            boolean opening = search.getVisibility() != View.VISIBLE;
+            search.setVisibility(opening ? View.VISIBLE : View.GONE);
+            if (opening) {
+                search.requestFocus();
+                android.view.inputmethod.InputMethodManager keyboard =
+                        (android.view.inputmethod.InputMethodManager)
+                                getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (keyboard != null) keyboard.showSoftInput(search,
+                        android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            } else {
+                search.setText("");
+                search.clearFocus();
+            }
+        });
+        toolbar.addView(searchAction, new LinearLayout.LayoutParams(dp(44), dp(44)));
         TextView settingsButton = toolbarIcon("⋮", "More options", 26);
         settingsButton.setTextColor(0xff46566e);
         android.graphics.drawable.GradientDrawable settingsBackground = new android.graphics.drawable.GradientDrawable();
@@ -259,6 +294,7 @@ public class MainActivity extends Activity {
         searchLp.topMargin = dp(18);
         searchLp.bottomMargin = dp(12);
         page.addView(search, searchLp);
+        search.setVisibility(View.GONE);
 
         filterTabs = new LinearLayout(this);
         filterTabs.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -376,6 +412,13 @@ public class MainActivity extends Activity {
                 dp(displaySize == 0 ? 28 : displaySize == 1 ? 31 : 35)));
         item.addView(name);
         item.setContentDescription(label);
+        if (selected && "messages".equals(visibleScreen)) {
+            android.graphics.drawable.GradientDrawable navHighlight =
+                    new android.graphics.drawable.GradientDrawable();
+            navHighlight.setCornerRadius(dp(16));
+            navHighlight.setColor(0xffe8e9ff);
+            item.setBackground(navHighlight);
+        }
         item.setOnClickListener(v->action.run());
         parent.addView(item,new LinearLayout.LayoutParams(0,
                 dp(displaySize == 0 ? 54 : displaySize == 1 ? 62 : 70),1));
@@ -434,7 +477,7 @@ public class MainActivity extends Activity {
     private void styleContactAvatar(TextView avatar, String phone) {
         String name = contactDisplayName(phone);
         String initial = (name.isEmpty() || !Character.isLetter(name.charAt(0)))
-                ? "☎" : name.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+                ? "✉" : name.substring(0, 1).toUpperCase(java.util.Locale.ROOT);
         avatar.setText(initial);
         avatar.setTextColor(isDarkMode() ? 0xff9fc3ff : 0xff315ee9);
         android.graphics.drawable.GradientDrawable placeholder = new android.graphics.drawable.GradientDrawable();
@@ -2157,7 +2200,7 @@ public class MainActivity extends Activity {
             visibleCount++;
             // Dedicated sections are part of the approved light Messages screen.
             // Render labels when the first matching row for that group is reached.
-            String section = pinned && !"Archived".equals(activeFilter) ? "PINNED" : "ALL CONVERSATIONS";
+            String section = pinned && !"Archived".equals(activeFilter) ? "Pinned" : "All Conversations";
             boolean sectionExists = false;
             for (int sectionIndex = 0; sectionIndex < target.getChildCount(); sectionIndex++) {
                 Object tag = target.getChildAt(sectionIndex).getTag();
@@ -2169,7 +2212,7 @@ public class MainActivity extends Activity {
                 header.setTag("section:" + section);
                 header.setTextColor(0xff5a6c84);
                 header.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-                header.setLetterSpacing(0.08f);
+                header.setLetterSpacing(0.01f);
                 header.setPadding(dp(4), dp(17), dp(4), dp(10));
                 target.addView(header, new LinearLayout.LayoutParams(-1, -2));
             }
@@ -2182,13 +2225,9 @@ public class MainActivity extends Activity {
             boolean unread = "1".equals(entry[3]) && "0".equals(entry[4]);
             LinearLayout row = new LinearLayout(this);
             row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(12), dp(displaySize == 0 ? 13 : displaySize == 1 ? 16 : 20),
-                    dp(12), dp(displaySize == 0 ? 13 : displaySize == 1 ? 16 : 20));
-            android.graphics.drawable.GradientDrawable rowBg = new android.graphics.drawable.GradientDrawable();
-            rowBg.setCornerRadius(dp(16));
-            rowBg.setColor(0xffffffff);
-            rowBg.setStroke(dp(1), 0xffe5ebf3);
-            row.setBackground(rowBg);
+            row.setPadding(dp(4), dp(displaySize == 0 ? 12 : displaySize == 1 ? 16 : 20),
+                    dp(4), dp(displaySize == 0 ? 12 : displaySize == 1 ? 16 : 20));
+            row.setBackgroundColor(android.graphics.Color.TRANSPARENT);
             TextView avatar = text("", displaySize == 2 ? 26 : 23);
             avatar.setGravity(android.view.Gravity.CENTER);
             styleContactAvatar(avatar, address);
@@ -2249,9 +2288,15 @@ public class MainActivity extends Activity {
                 return true;
             });
             LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
-            rowLp.bottomMargin = dp(displaySize == 0 ? 8 : 10);
+            rowLp.bottomMargin = 0;
             target.addView(row, rowLp);
             row.post(() -> bindContactPresentation(address, avatar, name));
+            View divider = new View(this);
+            divider.setBackgroundColor(0xffe1e6ee);
+            LinearLayout.LayoutParams dividerLp =
+                    new LinearLayout.LayoutParams(-1, dp(1));
+            dividerLp.leftMargin = dp(70);
+            target.addView(divider, dividerLp);
         }
         if (end < rows.size()) target.post(() -> renderHomeBatch(target, rows, end, loadId));
         else if (target.getChildCount() == 0) {
