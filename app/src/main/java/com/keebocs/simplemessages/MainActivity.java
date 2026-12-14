@@ -931,7 +931,10 @@ public class MainActivity extends Activity {
         preview.setText("Preview message\nThis is how your messages will look.");
         preview.setTextSize(savedSize);
         preview.setPadding(dp(14),dp(12),dp(14),dp(12));
-        preview.setBackground(roundDrawable(0xffe8edf5,dp(16)));
+        android.graphics.drawable.GradientDrawable previewBubble = new android.graphics.drawable.GradientDrawable();
+        previewBubble.setColor(0xffe8edf5);
+        previewBubble.setCornerRadius(dp(16));
+        preview.setBackground(previewBubble);
         content.addView(preview,new LinearLayout.LayoutParams(-1,-2));
         TextView fontLabel = text("Font: " + fonts[selectedFont],14);
         content.addView(fontLabel);
