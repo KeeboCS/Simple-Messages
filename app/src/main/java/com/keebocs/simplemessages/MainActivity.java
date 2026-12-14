@@ -61,6 +61,12 @@ public class MainActivity extends Activity {
     private LinearLayout page;
     private LinearLayout conversationList;
     private boolean composingNew = false;
+    private String activeFilter = "All";
+    private LinearLayout filterTabs;
+    private android.content.SharedPreferences conversationPrefs() { return getSharedPreferences("conversation_state", MODE_PRIVATE); }
+    private java.util.Set<String> savedSet(String key) { return new java.util.HashSet<>(conversationPrefs().getStringSet(key, new java.util.HashSet<>())); }
+    private void setConversationFlag(String key, String address, boolean enabled) { java.util.Set<String> values=savedSet(key); String normalized=normalizeConversationAddress(address); if(enabled) values.add(normalized); else values.remove(normalized); conversationPrefs().edit().putStringSet(key,values).apply(); }
+    private boolean hasConversationFlag(String key, String address) { return savedSet(key).contains(normalizeConversationAddress(address)); }
 
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
@@ -146,6 +152,12 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams headingLp = new LinearLayout.LayoutParams(0, -2, 1);
         headingLp.leftMargin = dp(12);
         toolbar.addView(heading, headingLp);
+        Button composeButton = new Button(this);
+        composeButton.setText("+");
+        composeButton.setTextSize(26);
+        composeButton.setMinWidth(dp(44));
+        composeButton.setOnClickListener(v -> showConversationScreen(null));
+        toolbar.addView(composeButton);
         Button searchButton = new Button(this);
         searchButton.setText("⌕");
         searchButton.setTextSize(24);
@@ -175,11 +187,19 @@ public class MainActivity extends Activity {
         searchLp.bottomMargin = dp(8);
         page.addView(search, searchLp);
 
-        TextView section = text("All conversations", 17);
-        section.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-        section.setTextColor(primary);
-        section.setPadding(0, dp(10), 0, dp(8));
-        page.addView(section);
+        filterTabs = new LinearLayout(this);
+        filterTabs.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        filterTabs.setPadding(0, dp(4), 0, dp(8));
+        String[] filters = {"All", "Personal", "Groups", "Archived"};
+        for (String filter : filters) {
+            TextView tab = text(filter, 13);
+            tab.setGravity(android.view.Gravity.CENTER);
+            tab.setPadding(dp(8), dp(8), dp(8), dp(8));
+            tab.setOnClickListener(v -> { activeFilter = filter; updateFilterTabStyles(); loadMessages(); });
+            filterTabs.addView(tab, new LinearLayout.LayoutParams(0, dp(38), 1));
+        }
+        page.addView(filterTabs);
+        updateFilterTabStyles();
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -191,29 +211,9 @@ public class MainActivity extends Activity {
         LinearLayout bottom = new LinearLayout(this);
         bottom.setGravity(android.view.Gravity.CENTER_VERTICAL);
         bottom.setPadding(0, dp(6), 0, 0);
-        Button newMessage = new Button(this);
-        newMessage.setText("✎  New message");
-        newMessage.setTextSize(14);
-        newMessage.setAllCaps(false);
-        newMessage.setTextColor(0xffffffff);
-        newMessage.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff315eea));
-        newMessage.setOnClickListener(v -> showConversationScreen(null));
-        LinearLayout.LayoutParams composeLp = new LinearLayout.LayoutParams(0, dp(48), 1);
-        composeLp.rightMargin = dp(10);
-        bottom.addView(newMessage, composeLp);
-
-        Button contactsTab = new Button(this);
-        contactsTab.setText("Contacts");
-        contactsTab.setAllCaps(false);
-        contactsTab.setTextSize(12);
-        contactsTab.setOnClickListener(v -> Toast.makeText(this, "Contacts will be added in a later beta.", Toast.LENGTH_SHORT).show());
-        bottom.addView(contactsTab, new LinearLayout.LayoutParams(dp(88), dp(48)));
-        Button settingsTab = new Button(this);
-        settingsTab.setText("Settings");
-        settingsTab.setAllCaps(false);
-        settingsTab.setTextSize(12);
-        settingsTab.setOnClickListener(v -> showSettings());
-        bottom.addView(settingsTab, new LinearLayout.LayoutParams(dp(82), dp(48)));
+        addBottomTab(bottom, "Messages", "☰", () -> showHomeScreen(), true);
+        addBottomTab(bottom, "Contacts", "♙", () -> showContactsScreen(), false);
+        addBottomTab(bottom, "Settings", "⚙", () -> showSettings(), false);
         page.addView(bottom);
 
         search.addTextChangedListener(new android.text.TextWatcher() {
@@ -222,6 +222,83 @@ public class MainActivity extends Activity {
             public void afterTextChanged(android.text.Editable e) {}
         });
         loadMessages();
+    }
+
+    private void updateFilterTabStyles() {
+        if (filterTabs == null) return;
+        boolean dark = appearance().getBoolean("dark", false);
+        for (int i=0;i<filterTabs.getChildCount();i++) {
+            TextView tab=(TextView)filterTabs.getChildAt(i);
+            boolean selected=tab.getText().toString().equals(activeFilter);
+            android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+            bg.setCornerRadius(dp(18));
+            bg.setColor(selected?0xff315eea:(dark?0xff202b38:0xffe9edf4));
+            tab.setBackground(bg);
+            tab.setTextColor(selected?0xffffffff:(dark?0xffd7e0eb:0xff475467));
+        }
+    }
+
+    private void addBottomTab(LinearLayout parent,String label,String symbol,Runnable action,boolean selected) {
+        LinearLayout item=new LinearLayout(this);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(android.view.Gravity.CENTER);
+        TextView icon=text(symbol,20); icon.setGravity(android.view.Gravity.CENTER);
+        TextView name=text(label,11); name.setGravity(android.view.Gravity.CENTER);
+        int color=selected?0xff315eea:(appearance().getBoolean("dark",false)?0xffaeb9c7:0xff667085);
+        icon.setTextColor(color); name.setTextColor(color);
+        item.addView(icon); item.addView(name);
+        item.setOnClickListener(v->action.run());
+        parent.addView(item,new LinearLayout.LayoutParams(0,dp(54),1));
+    }
+
+    private void showContactsScreen() {
+        basePage("Contacts", true);
+        TextView hint=text("Choose a contact to start a conversation",13);
+        hint.setPadding(0,dp(6),0,dp(12)); page.addView(hint);
+        EditText filter=new EditText(this); filter.setSingleLine(true); filter.setHint("Search contacts"); page.addView(filter);
+        ScrollView scroll=new ScrollView(this);
+        LinearLayout list=new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); scroll.addView(list);
+        page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        if(!allowed(Manifest.permission.READ_CONTACTS)) {
+            TextView prompt=text("Allow Contacts access to show names and phone numbers.",14);
+            prompt.setPadding(0,dp(20),0,dp(20)); page.addView(prompt);
+            Button allow=new Button(this); allow.setText("Allow Contacts");
+            allow.setOnClickListener(v->requestPermissions(new String[]{Manifest.permission.READ_CONTACTS},103));
+            page.addView(allow); return;
+        }
+        java.util.ArrayList<String[]> contacts=new java.util.ArrayList<>();
+        try(Cursor cursor=getContentResolver().query(android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[]{android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER},
+                null,null,android.provider.ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME+" ASC")) {
+            if(cursor!=null) while(cursor.moveToNext()) {
+                String name=cursor.getString(0), phone=cursor.getString(1);
+                if(name!=null&&phone!=null) contacts.add(new String[]{name,phone});
+            }
+        } catch(Exception e) { Toast.makeText(this,"Unable to read contacts: "+e.getMessage(),Toast.LENGTH_LONG).show(); }
+        for(String[] contact:contacts) {
+            LinearLayout row=new LinearLayout(this); row.setGravity(android.view.Gravity.CENTER_VERTICAL); row.setPadding(dp(4),dp(10),dp(4),dp(10));
+            TextView avatar=text(contact[0].substring(0,1).toUpperCase(java.util.Locale.ROOT),18);
+            avatar.setGravity(android.view.Gravity.CENTER); avatar.setTextColor(0xffffffff);
+            android.graphics.drawable.GradientDrawable circle=new android.graphics.drawable.GradientDrawable();
+            circle.setShape(android.graphics.drawable.GradientDrawable.OVAL); circle.setColor(0xff315eea); avatar.setBackground(circle);
+            row.addView(avatar,new LinearLayout.LayoutParams(dp(42),dp(42)));
+            LinearLayout info=new LinearLayout(this); info.setOrientation(LinearLayout.VERTICAL); info.setPadding(dp(12),0,0,0);
+            info.addView(text(contact[0],15)); info.addView(text(contact[1],12));
+            row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+            row.setTag((contact[0]+" "+contact[1]).toLowerCase(java.util.Locale.ROOT));
+            row.setOnClickListener(v->showConversationScreen(contact[1]));
+            list.addView(row);
+            View divider=new View(this); divider.setBackgroundColor(appearance().getBoolean("dark",false)?0xff303b48:0xffe6e9ef);
+            list.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
+        }
+        filter.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s,int st,int count,int after){}
+            public void onTextChanged(CharSequence s,int st,int before,int count) {
+                String q=s.toString().toLowerCase(java.util.Locale.ROOT);
+                for(int i=0;i<list.getChildCount();i++){View v=list.getChildAt(i);Object tag=v.getTag();if(tag!=null)v.setVisibility(tag.toString().contains(q)?View.VISIBLE:View.GONE);}
+            }
+            public void afterTextChanged(android.text.Editable e){}
+        });
     }
 
     private void filterConversationRows(String query) {
@@ -980,8 +1057,29 @@ public class MainActivity extends Activity {
                 TextView time = text(when, 11);
                 time.setTextColor(appearance().getBoolean("dark", false) ? 0xffb8c2ce : 0xff667085);
                 row.addView(time);
+                boolean pinned = hasConversationFlag("pinned", address);
+                boolean archived = hasConversationFlag("archived", address);
+                boolean group = address != null && (address.contains(",") || address.contains(";"));
+                boolean matches = "Archived".equals(activeFilter) ? archived
+                        : archived ? false
+                        : "Groups".equals(activeFilter) ? group
+                        : "Personal".equals(activeFilter) ? !group : true;
+                if (!matches) continue;
                 row.setTag(address + " " + preview);
                 row.setOnClickListener(v -> showConversationScreen(address));
+                row.setOnLongClickListener(v -> {
+                    String pinLabel = hasConversationFlag("pinned", address) ? "Unpin conversation" : "Pin conversation";
+                    String archiveLabel = hasConversationFlag("archived", address) ? "Unarchive conversation" : "Archive conversation";
+                    new AlertDialog.Builder(this).setTitle(address).setItems(new String[]{pinLabel,archiveLabel},(dialog,which)->{
+                        if(which==0)setConversationFlag("pinned",address,!hasConversationFlag("pinned",address));
+                        else setConversationFlag("archived",address,!hasConversationFlag("archived",address));
+                        loadMessages();
+                    }).show();
+                    return true;
+                });
+                if(pinned) {
+                    TextView pin=text("PINNED",9); pin.setTextColor(0xff315eea); details.addView(pin,0);
+                }
                 conversationList.addView(row, new LinearLayout.LayoutParams(-1, -2));
 
                 View divider = new View(this);
