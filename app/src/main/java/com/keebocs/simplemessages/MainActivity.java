@@ -818,8 +818,13 @@ public class MainActivity extends Activity {
         TextView simLabel = text("Send using", 12);
         simLabel.setTextColor(0xffaebdd1);
         simControlRow.addView(simLabel);
-        simSelector = new Spinner(this);
+        simSelector = new Spinner(this, Spinner.MODE_DROPDOWN);
         simSelector.setMinimumWidth(dp(96));
+        // Remove the Android theme's white spinner rectangle and popup.
+        simSelector.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        simSelector.setPopupBackgroundDrawable(
+                new android.graphics.drawable.ColorDrawable(0xff1c2939));
+        simSelector.setDropDownWidth(dp(280));
         LinearLayout.LayoutParams simLp = new LinearLayout.LayoutParams(0, dp(46), 1);
         simLp.leftMargin = dp(12);
         simControlRow.addView(simSelector, simLp);
@@ -1109,94 +1114,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private View makeSimCard(SubscriptionInfo info, boolean expanded) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setGravity(android.view.Gravity.CENTER);
-        int slot = info == null ? -1 : info.getSimSlotIndex();
-        int accent = simAccentColor(Math.max(0, slot));
-
-        TextView simIcon = new TextView(this);
-        simIcon.setText(info == null ? "SIM" : simDisplayName(info));
-        simIcon.setTextSize(10);
-        simIcon.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-        simIcon.setTextColor(accent);
-        simIcon.setGravity(android.view.Gravity.CENTER);
-        // SIM-card silhouette with the characteristic clipped top-right corner.
-        simIcon.setBackground(new android.graphics.drawable.Drawable() {
-            private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-            @Override public void draw(android.graphics.Canvas canvas) {
-                android.graphics.Rect b = getBounds();
-                float cut = dp(9);
-                android.graphics.Path path = new android.graphics.Path();
-                path.moveTo(b.left, b.top);
-                path.lineTo(b.right - cut, b.top);
-                path.lineTo(b.right, b.top + cut);
-                path.lineTo(b.right, b.bottom);
-                path.lineTo(b.left, b.bottom);
-                path.close();
-                paint.setColor(0xffedf2ff);
-                paint.setStyle(android.graphics.Paint.Style.FILL);
-                canvas.drawPath(path, paint);
-                paint.setColor(accent);
-                paint.setStyle(android.graphics.Paint.Style.STROKE);
-                paint.setStrokeWidth(dp(1));
-                canvas.drawPath(path, paint);
-            }
-            @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
-            @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
-            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
-        });
-        if (info != null && isMobileDataSim(info)) {
-            android.widget.FrameLayout simFrame = new android.widget.FrameLayout(this);
-            simFrame.addView(simIcon, new android.widget.FrameLayout.LayoutParams(dp(48), dp(29)));
-            View dataBadge = new View(this) {
-                private final android.graphics.Paint wifiPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-                @Override protected void onDraw(android.graphics.Canvas canvas) {
-                    super.onDraw(canvas);
-                    float cx = getWidth() / 2f, cy = getHeight() * 0.72f;
-                    wifiPaint.setColor(0xffffffff);
-                    wifiPaint.setStyle(android.graphics.Paint.Style.STROKE);
-                    wifiPaint.setStrokeWidth(dp(1.5f));
-                    wifiPaint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
-                    for (int i = 0; i < 3; i++) {
-                        float radius = dp(3 + i * 2);
-                        android.graphics.RectF arc = new android.graphics.RectF(cx - radius, cy - radius,
-                                cx + radius, cy + radius);
-                        canvas.drawArc(arc, 225, 90, false, wifiPaint);
-                    }
-                    wifiPaint.setStyle(android.graphics.Paint.Style.FILL);
-                    canvas.drawCircle(cx, cy, dp(1.2f), wifiPaint);
-                }
-            };
-            android.graphics.drawable.GradientDrawable badgeBg = new android.graphics.drawable.GradientDrawable();
-            badgeBg.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-            badgeBg.setColor(accent);
-            dataBadge.setBackground(badgeBg);
-            android.widget.FrameLayout.LayoutParams badgeLp =
-                    new android.widget.FrameLayout.LayoutParams(dp(17), dp(17),
-                            android.view.Gravity.TOP | android.view.Gravity.END);
-            simFrame.addView(dataBadge, badgeLp);
-            card.addView(simFrame, new LinearLayout.LayoutParams(dp(48), dp(29)));
-        } else {
-            card.addView(simIcon, new LinearLayout.LayoutParams(dp(48), dp(29)));
-        }
-
-        TextView digits = text(info == null ? "No SIM" : lastFourForSim(info), 11);
-        digits.setGravity(android.view.Gravity.CENTER);
-        digits.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-        LinearLayout.LayoutParams digitsLp = new LinearLayout.LayoutParams(-1, -2);
-        digitsLp.topMargin = dp(3);
-        card.addView(digits, digitsLp);
-        if (expanded && info != null) {
-            TextView label = text(simDisplayName(info), 10);
-            label.setGravity(android.view.Gravity.CENTER);
-            card.addView(label);
-        }
-        card.setPadding(dp(3), dp(3), dp(3), dp(3));
-        return card;
-    }
-
     private void refreshSimChoices() {
         if (simSelector == null) return;
         if (Build.VERSION.SDK_INT < 22) return;
@@ -1226,11 +1143,17 @@ public class MainActivity extends Activity {
                     String title = item == null ? "Select SIM" : simDisplayName(item);
                     String digits = item == null || !simPrefs().getBoolean("show_last_four", true)
                             ? "" : "  " + lastFourForSim(item);
-                    TextView selected = text(title + digits + "  ▾", 14);
+                    int slot = item == null ? 0 : Math.max(0, item.getSimSlotIndex());
+                    TextView selected = text("●  " + title + digits + "  ▾", 14);
                     selected.setSingleLine(true);
                     selected.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     selected.setGravity(android.view.Gravity.CENTER_VERTICAL);
                     selected.setTextColor(0xfff5f8ff);
+                    android.text.SpannableString styled =
+                            new android.text.SpannableString(selected.getText());
+                    styled.setSpan(new android.text.style.ForegroundColorSpan(simAccentColor(slot)),
+                            0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                    selected.setText(styled);
                     selected.setPadding(dp(12), 0, dp(8), 0);
                     android.graphics.drawable.GradientDrawable bg =
                             new android.graphics.drawable.GradientDrawable();
@@ -1242,17 +1165,31 @@ public class MainActivity extends Activity {
                 }
                 public View getDropDownView(int position, View recycled, android.view.ViewGroup parent) {
                     SubscriptionInfo item = activeSims.isEmpty() ? null : activeSims.get(position);
+                    int slot = item == null ? 0 : Math.max(0, item.getSimSlotIndex());
                     LinearLayout row = new LinearLayout(MainActivity.this);
                     row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                    row.setPadding(dp(10), dp(6), dp(10), dp(6));
-                    row.addView(makeSimCard(item, true), new LinearLayout.LayoutParams(dp(76), -2));
+                    row.setPadding(dp(14), dp(11), dp(14), dp(11));
+                    row.setBackgroundColor(0xff1c2939);
+                    TextView indicator = text("●", 19);
+                    indicator.setTextColor(simAccentColor(slot));
+                    row.addView(indicator, new LinearLayout.LayoutParams(dp(28), -2));
+                    LinearLayout descriptions = new LinearLayout(MainActivity.this);
+                    descriptions.setOrientation(LinearLayout.VERTICAL);
+                    TextView title = text(item == null ? "Select SIM" :
+                            simDisplayName(item), 15);
+                    title.setTextColor(0xfff8faff);
+                    title.setTypeface(android.graphics.Typeface.DEFAULT,
+                            android.graphics.Typeface.BOLD);
+                    descriptions.addView(title);
                     if (item != null) {
-                        TextView details = text(simDisplayName(item)
-                                + " · slot " + (item.getSimSlotIndex() + 1), 14);
-                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-                        lp.leftMargin = dp(8);
-                        row.addView(details, lp);
+                        String secondary = "SIM " + (slot + 1);
+                        if (simPrefs().getBoolean("show_last_four", true))
+                            secondary += " · " + lastFourForSim(item);
+                        TextView detail = text(secondary, 12);
+                        detail.setTextColor(0xffafc3d8);
+                        descriptions.addView(detail);
                     }
+                    row.addView(descriptions, new LinearLayout.LayoutParams(-1, -2));
                     return row;
                 }
             };
