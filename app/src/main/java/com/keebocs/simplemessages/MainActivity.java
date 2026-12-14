@@ -85,6 +85,21 @@ public class MainActivity extends Activity {
         showHomeScreen();
     }
 
+    // Compact, fixed-size toolbar actions avoid Android Button's large default minimum width.
+    private TextView toolbarIcon(String symbol, String description, int size) {
+        TextView action = text(symbol, size);
+        action.setGravity(android.view.Gravity.CENTER);
+        action.setContentDescription(description);
+        action.setClickable(true);
+        action.setFocusable(true);
+        action.setTextColor(appearance().getBoolean("dark", false) ? 0xfff0f5ff : 0xff344054);
+        android.graphics.drawable.GradientDrawable background = new android.graphics.drawable.GradientDrawable();
+        background.setColor(appearance().getBoolean("dark", false) ? 0xff233144 : 0xffe9eef8);
+        background.setCornerRadius(dp(14));
+        action.setBackground(background);
+        return action;
+    }
+
     private void basePage(String titleText, boolean showBack) {
         page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -113,19 +128,20 @@ public class MainActivity extends Activity {
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
         if (showBack) {
-            Button back = new Button(this);
-            back.setText("‹");
-            back.setTextSize(26);
+            TextView back = toolbarIcon("‹", "Back to messages", 30);
             back.setOnClickListener(v -> showHomeScreen());
-            toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
+            toolbar.addView(back, new LinearLayout.LayoutParams(dp(42), dp(42)));
         }
         TextView title = text(titleText, 23);
         title.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-        toolbar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        Button settings = new Button(this);
-        settings.setText("⚙");
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, -2, 1);
+        if (showBack) titleLp.leftMargin = dp(10);
+        toolbar.addView(title, titleLp);
+        TextView settings = toolbarIcon("⚙", "Settings", 21);
         settings.setOnClickListener(v -> showSettings());
-        toolbar.addView(settings);
+        toolbar.addView(settings, new LinearLayout.LayoutParams(dp(42), dp(42)));
         page.addView(toolbar);
         status = text("", 12);
         page.addView(status);
@@ -145,40 +161,33 @@ public class MainActivity extends Activity {
         int primary = dark ? 0xfff5f7fa : 0xff111827;
         int secondary = dark ? 0xffb8c2ce : 0xff667085;
 
-        // Clean messaging-app toolbar, matching the approved reference.
+        // Keep title and actions on one clean row, including on narrow phones.
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView appMark = text("▣", 27);
-        appMark.setTextColor(0xff2864e8);
-        toolbar.addView(appMark);
-        TextView heading = text("Messages", 27);
+        toolbar.setMinimumHeight(dp(50));
+        TextView heading = text("Messages", 26);
         heading.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         heading.setTextColor(primary);
-        LinearLayout.LayoutParams headingLp = new LinearLayout.LayoutParams(0, -2, 1);
-        headingLp.leftMargin = dp(12);
-        toolbar.addView(heading, headingLp);
-        Button composeButton = new Button(this);
-        composeButton.setText("+");
-        composeButton.setTextSize(26);
-        composeButton.setMinWidth(dp(44));
+        heading.setSingleLine(true);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        toolbar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView composeButton = toolbarIcon("+", "New message", 29);
+        composeButton.setTextColor(0xffffffff);
+        android.graphics.drawable.GradientDrawable composeBackground = new android.graphics.drawable.GradientDrawable();
+        composeBackground.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        composeBackground.setColor(0xff2864e8);
+        composeButton.setBackground(composeBackground);
         composeButton.setOnClickListener(v -> showConversationScreen(null));
-        toolbar.addView(composeButton);
-        Button searchButton = new Button(this);
-        searchButton.setText("⌕");
-        searchButton.setTextSize(24);
-        searchButton.setMinWidth(dp(44));
-        searchButton.setOnClickListener(v -> {
-            search.requestFocus();
-            ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE))
-                    .showSoftInput(search, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
-        });
-        toolbar.addView(searchButton);
-        Button settingsButton = new Button(this);
-        settingsButton.setText("⋮");
-        settingsButton.setTextSize(24);
-        settingsButton.setMinWidth(dp(42));
+        LinearLayout.LayoutParams composeLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        composeLp.leftMargin = dp(12);
+        toolbar.addView(composeButton, composeLp);
+
+        TextView settingsButton = toolbarIcon("⋮", "Settings", 26);
         settingsButton.setOnClickListener(v -> showSettings());
-        toolbar.addView(settingsButton);
+        LinearLayout.LayoutParams settingsLp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        settingsLp.leftMargin = dp(8);
+        toolbar.addView(settingsButton, settingsLp);
         page.addView(toolbar);
         page.addView(status);
 
@@ -198,9 +207,11 @@ public class MainActivity extends Activity {
         filterTabs.setPadding(0, dp(4), 0, dp(8));
         String[] filters = {"All", "Personal", "Groups", "Archived"};
         for (String filter : filters) {
-            TextView tab = text(filter, 13);
+            TextView tab = text(filter, 12);
             tab.setGravity(android.view.Gravity.CENTER);
-            tab.setPadding(dp(8), dp(8), dp(8), dp(8));
+            tab.setSingleLine(true);
+            tab.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            tab.setPadding(dp(3), dp(6), dp(3), dp(6));
             tab.setOnClickListener(v -> { activeFilter = filter; updateFilterTabStyles(); loadMessages(); });
             filterTabs.addView(tab, new LinearLayout.LayoutParams(0, dp(38), 1));
         }
@@ -313,7 +324,7 @@ public class MainActivity extends Activity {
             TextView avatar=text("",18);
             avatar.setGravity(android.view.Gravity.CENTER);
             styleContactAvatar(avatar,contact[1]);
-            row.addView(avatar,new LinearLayout.LayoutParams(dp(42),dp(42)));
+            // A View may have only one parent: adding the avatar twice crashes Contacts.
             row.addView(avatar,new LinearLayout.LayoutParams(dp(42),dp(42)));
             LinearLayout info=new LinearLayout(this); info.setOrientation(LinearLayout.VERTICAL); info.setPadding(dp(12),0,0,0);
             info.addView(text(contact[0],15)); info.addView(text(contact[1],12));
@@ -778,6 +789,7 @@ public class MainActivity extends Activity {
 
     private int selectedSmsSubscriptionId() {
         if (activeSims.size() > 0 && simSelector != null
+                && simSelector.getSelectedItemPosition() >= 0
                 && simSelector.getSelectedItemPosition() < activeSims.size()) {
             int subId = activeSims.get(simSelector.getSelectedItemPosition()).getSubscriptionId();
             getPreferences(MODE_PRIVATE).edit().putInt("sms_sub_id", subId).apply();
@@ -1359,6 +1371,7 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(request, permissions, grants);
         if (request == REQUEST_SMS_PERMISSIONS) { refreshSimChoices(); loadMessages(); }
+        else if (request == 103) { showContactsScreen(); }
     }
 
     private android.content.BroadcastReceiver incomingRefreshReceiver;
@@ -1459,9 +1472,12 @@ public class MainActivity extends Activity {
                 details.setPadding(dp(12), 0, dp(6), 0);
                 TextView who = text(contactDisplayName(address), 16);
                 who.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+                who.setSingleLine(true);
+                who.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 TextView snippet = text(preview, 14);
                 snippet.setTextColor(appearance().getBoolean("dark", false) ? 0xffb8c2ce : 0xff667085);
                 snippet.setMaxLines(1);
+                snippet.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 details.addView(who);
                 details.addView(snippet);
                 row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
