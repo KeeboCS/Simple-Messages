@@ -391,8 +391,8 @@ public class MainActivity extends Activity {
 
         if (address == null) {
             number = new EditText(this);
-            number.setHint("To: phone number");
-            number.setInputType(3);
+            number.setHint("To: number(s), comma separated");
+            number.setInputType(android.text.InputType.TYPE_CLASS_PHONE | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
             page.addView(number);
         } else {
             number = new EditText(this);
@@ -431,6 +431,13 @@ public class MainActivity extends Activity {
         composerRow.addView(simSelector, new LinearLayout.LayoutParams(dp(94), -2));
         refreshSimChoices();
 
+        Button attach = new Button(this);
+        attach.setText("＋");
+        attach.setTextSize(21);
+        attach.setAllCaps(false);
+        attach.setOnClickListener(v -> chooseMmsImage());
+        composerRow.addView(attach,new LinearLayout.LayoutParams(dp(42),dp(48)));
+
         Button send = new Button(this);
         send.setText("➤");
         send.setTextSize(23);
@@ -446,7 +453,10 @@ public class MainActivity extends Activity {
         send.setMinimumHeight(dp(48));
         send.setPadding(0, 0, 0, 0);
         send.setContentDescription("Send message");
-        send.setOnClickListener(v -> sendSms());
+        send.setOnClickListener(v -> {
+            if (pendingMmsImage != null) launchMmsComposer();
+            else sendSms();
+        });
         LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(dp(48), dp(48));
         sendLp.leftMargin = dp(8);
         composerRow.addView(send, sendLp);
@@ -1165,6 +1175,14 @@ public class MainActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request == REQUEST_DEFAULT_SMS) requestSmsPermissions();
         if (request == PICK_BACKGROUND && result != RESULT_OK) pendingConversationWallpaper = null;
+        if (request == PICK_MMS_IMAGE) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                pendingMmsImage = data.getData();
+                Toast.makeText(this,"Picture attached. Tap Send to open the MMS composer.",Toast.LENGTH_LONG).show();
+                if (body != null) body.setHint("Add a caption (optional)");
+            }
+            return;
+        }
         if (result == RESULT_OK && data != null && data.getData() != null
                 && (request == PICK_BACKGROUND || request == PICK_FONT)) {
             try {
@@ -1486,6 +1504,43 @@ public class MainActivity extends Activity {
             status.setText("");
         } catch (Exception error) {
             status.setText("Unable to read SMS messages: " + error.getMessage());
+        }
+    }
+
+    private static final int PICK_MMS_IMAGE = 7103;
+    private Uri pendingMmsImage = null;
+
+    private void chooseMmsImage() {
+        Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
+        pick.setType("image/*");
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        try { startActivityForResult(Intent.createChooser(pick,"Choose a picture"),PICK_MMS_IMAGE); }
+        catch(Exception e) { Toast.makeText(this,"No photo picker is available.",Toast.LENGTH_SHORT).show(); }
+    }
+
+    private void launchMmsComposer() {
+        if (pendingMmsImage == null) {
+            Toast.makeText(this,"Choose a picture first.",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String recipients = number == null ? "" : number.getText().toString().trim();
+        if (recipients.isEmpty()) {
+            Toast.makeText(this,"Enter one or more phone numbers first.",Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String bodyText = body == null ? "" : body.getText().toString();
+        try {
+            String normalized = recipients.replace(';', ',').replaceAll("\\s+", "");
+            Uri target = Uri.parse("mmsto:" + normalized);
+            Intent send = new Intent(Intent.ACTION_SENDTO,target);
+            send.setDataAndType(target,"image/*");
+            send.putExtra(Intent.EXTRA_STREAM,pendingMmsImage);
+            send.putExtra(Intent.EXTRA_TEXT,bodyText);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            send.setClipData(android.content.ClipData.newUri(getContentResolver(),"MMS picture",pendingMmsImage));
+            startActivity(Intent.createChooser(send,"Send picture message"));
+        } catch(Exception e) {
+            Toast.makeText(this,"Couldn't open an MMS composer: "+e.getMessage(),Toast.LENGTH_LONG).show();
         }
     }
 
