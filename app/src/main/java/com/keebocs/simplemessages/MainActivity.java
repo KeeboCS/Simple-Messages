@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     }
     private static final int PICK_BACKGROUND = 301;
     private static final int PICK_FONT = 302;
+    private static final int PICK_RECIPIENT = 303;
 
     private java.util.ArrayList<SubscriptionInfo> activeSims = new java.util.ArrayList<>();
     private static final int REQUEST_DEFAULT_SMS = 100;
@@ -700,13 +701,19 @@ public class MainActivity extends Activity {
         contactBlock.addView(contactNumber);
         chatHeader.addView(contactBlock, new LinearLayout.LayoutParams(0, -2, 1));
 
-        TextView call = text("☎", 21);
+        TextView call = text(address == null ? "♙" : "☎", 21);
         call.setGravity(android.view.Gravity.CENTER);
         call.setTextColor(0xfff6f8fc);
+        call.setContentDescription(address == null ? "Choose a contact" : "Call contact");
         call.setOnClickListener(v -> {
-            if (currentAddress != null) {
+            if (currentAddress == null) {
+                chooseRecipientContact();
+            } else {
                 try { startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + currentAddress))); }
-                catch (Exception ignored) { Toast.makeText(this, "Phone dialer unavailable", Toast.LENGTH_SHORT).show(); }
+                catch (Exception ignored) {
+                    Toast.makeText(this, "Phone dialer unavailable",
+                            Toast.LENGTH_SHORT).show();
+                }
             }
         });
         chatHeader.addView(call, new LinearLayout.LayoutParams(dp(42), dp(44)));
@@ -716,14 +723,50 @@ public class MainActivity extends Activity {
         more.setTextColor(0xfff6f8fc);
         more.setContentDescription("Conversation settings");
         more.setOnClickListener(v -> showConversationSettings());
+        more.setVisibility(address == null ? View.GONE : View.VISIBLE);
         chatHeader.addView(more, new LinearLayout.LayoutParams(dp(36), dp(44)));
         page.addView(chatHeader, 0);
 
         if (address == null) {
+            LinearLayout recipientCard = new LinearLayout(this);
+            recipientCard.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            recipientCard.setPadding(dp(12), dp(5), dp(8), dp(5));
+            android.graphics.drawable.GradientDrawable recipientBackground =
+                    new android.graphics.drawable.GradientDrawable();
+            recipientBackground.setColor(0xff263446);
+            recipientBackground.setCornerRadius(dp(18));
+            recipientBackground.setStroke(dp(1), 0xff40526a);
+            recipientCard.setBackground(recipientBackground);
+
+            TextView toLabel = text("To", 15);
+            toLabel.setTextColor(0xff94bcff);
+            toLabel.setTypeface(android.graphics.Typeface.DEFAULT,
+                    android.graphics.Typeface.BOLD);
+            recipientCard.addView(toLabel);
             number = new EditText(this);
-            number.setHint("To: number(s), comma separated");
-            number.setInputType(android.text.InputType.TYPE_CLASS_PHONE | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-            page.addView(number);
+            number.setHint("Phone number or choose contact");
+            number.setSingleLine(true);
+            number.setInputType(android.text.InputType.TYPE_CLASS_PHONE);
+            number.setTextSize(16);
+            number.setTextColor(0xfff7faff);
+            number.setHintTextColor(0xffa3b6c9);
+            number.setPadding(dp(9), dp(9), dp(6), dp(9));
+            number.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            LinearLayout.LayoutParams numberLp = new LinearLayout.LayoutParams(0, -2, 1);
+            numberLp.leftMargin = dp(7);
+            recipientCard.addView(number, numberLp);
+
+            TextView pickContact = text("♙", 25);
+            pickContact.setGravity(android.view.Gravity.CENTER);
+            pickContact.setTextColor(0xffa5c9ff);
+            pickContact.setContentDescription("Choose a contact");
+            pickContact.setOnClickListener(v -> chooseRecipientContact());
+            recipientCard.addView(pickContact,
+                    new LinearLayout.LayoutParams(dp(40), dp(44)));
+            LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
+            cardLp.topMargin = dp(5);
+            cardLp.bottomMargin = dp(7);
+            page.addView(recipientCard, cardLp);
         } else {
             number = new EditText(this);
             number.setVisibility(View.GONE);
@@ -739,20 +782,46 @@ public class MainActivity extends Activity {
         messages = new LinearLayout(this);
         messages.setOrientation(LinearLayout.VERTICAL);
         messages.setPadding(dp(10), dp(14), dp(10), dp(14));
+        if (address == null) {
+            messages.setGravity(android.view.Gravity.CENTER);
+            LinearLayout welcome = new LinearLayout(this);
+            welcome.setOrientation(LinearLayout.VERTICAL);
+            welcome.setGravity(android.view.Gravity.CENTER);
+            welcome.setPadding(dp(22), dp(17), dp(22), dp(17));
+            android.graphics.drawable.GradientDrawable welcomeBg =
+                    new android.graphics.drawable.GradientDrawable();
+            welcomeBg.setColor(0xb71c2c3d);
+            welcomeBg.setCornerRadius(dp(22));
+            welcome.setBackground(welcomeBg);
+            TextView welcomeTitle = text("New conversation", 19);
+            welcomeTitle.setTextColor(0xffffffff);
+            welcomeTitle.setTypeface(android.graphics.Typeface.DEFAULT,
+                    android.graphics.Typeface.BOLD);
+            welcomeTitle.setGravity(android.view.Gravity.CENTER);
+            welcome.addView(welcomeTitle);
+            TextView welcomeDetail = text("Choose a recipient above to start chatting.", 14);
+            welcomeDetail.setTextColor(0xffd8e4f1);
+            welcomeDetail.setGravity(android.view.Gravity.CENTER);
+            LinearLayout.LayoutParams detailLp = new LinearLayout.LayoutParams(-1, -2);
+            detailLp.topMargin = dp(6);
+            welcome.addView(welcomeDetail, detailLp);
+            messages.addView(welcome, new LinearLayout.LayoutParams(-1, -2));
+        }
         chatScroll.addView(messages, new ScrollView.LayoutParams(-1, -2));
         page.addView(chatScroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         // Dual-SIM choice has its own compact row, so it never squeezes the text field.
         simControlRow = new LinearLayout(this);
         simControlRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        simControlRow.setPadding(dp(10), dp(4), dp(10), dp(4));
-        TextView simLabel = text("Send with", 12);
-        simLabel.setTextColor(isDarkMode() ? 0xffaebdd1 : 0xff667085);
+        simControlRow.setPadding(dp(12), dp(4), dp(12), dp(4));
+        simControlRow.setBackgroundColor(0xff101820);
+        TextView simLabel = text("Send using", 12);
+        simLabel.setTextColor(0xffaebdd1);
         simControlRow.addView(simLabel);
         simSelector = new Spinner(this);
-        simSelector.setMinimumWidth(dp(84));
-        LinearLayout.LayoutParams simLp = new LinearLayout.LayoutParams(dp(126), -2);
-        simLp.leftMargin = dp(8);
+        simSelector.setMinimumWidth(dp(96));
+        LinearLayout.LayoutParams simLp = new LinearLayout.LayoutParams(0, dp(46), 1);
+        simLp.leftMargin = dp(12);
         simControlRow.addView(simSelector, simLp);
         page.addView(simControlRow);
         refreshSimChoices();
@@ -813,7 +882,10 @@ public class MainActivity extends Activity {
         composerRow.setBackgroundColor(0xff101820);
         if (messageScroll != null) messageScroll.setBackground(null);
         applyAppearance();
-        if (address != null) {
+        if (address == null) {
+            // New messages should share the scenic conversation look, not a blank dark panel.
+            messageScroll.setBackground(new ScenicLakeDrawable("mountain", 88, 0));
+        } else {
             applyConversationAppearance(address);
             loadConversation(address);
         }
@@ -1151,7 +1223,22 @@ public class MainActivity extends Activity {
                 }
                 public View getView(int position, View recycled, android.view.ViewGroup parent) {
                     SubscriptionInfo item = activeSims.isEmpty() ? null : activeSims.get(position);
-                    return makeSimCard(item, false);
+                    String title = item == null ? "Select SIM" : simDisplayName(item);
+                    String digits = item == null || !simPrefs().getBoolean("show_last_four", true)
+                            ? "" : "  " + lastFourForSim(item);
+                    TextView selected = text(title + digits + "  ▾", 14);
+                    selected.setSingleLine(true);
+                    selected.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                    selected.setGravity(android.view.Gravity.CENTER_VERTICAL);
+                    selected.setTextColor(0xfff5f8ff);
+                    selected.setPadding(dp(12), 0, dp(8), 0);
+                    android.graphics.drawable.GradientDrawable bg =
+                            new android.graphics.drawable.GradientDrawable();
+                    bg.setCornerRadius(dp(16));
+                    bg.setColor(0xff273a50);
+                    bg.setStroke(dp(1), 0xff3b536f);
+                    selected.setBackground(bg);
+                    return selected;
                 }
                 public View getDropDownView(int position, View recycled, android.view.ViewGroup parent) {
                     SubscriptionInfo item = activeSims.isEmpty() ? null : activeSims.get(position);
@@ -1195,6 +1282,15 @@ public class MainActivity extends Activity {
             return subId;
         }
         return SmsManager.getDefaultSmsSubscriptionId();
+    }
+
+    private void chooseRecipientContact() {
+        Intent intent = new Intent(Intent.ACTION_PICK,
+                android.provider.ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
+        try { startActivityForResult(intent, PICK_RECIPIENT); }
+        catch (Exception error) {
+            Toast.makeText(this, "Contact picker unavailable.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void chooseDocument(String mime, int request) {
@@ -1894,6 +1990,25 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == PICK_RECIPIENT) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                try (Cursor cursor = getContentResolver().query(data.getData(),
+                        new String[]{android.provider.ContactsContract.CommonDataKinds.Phone.NUMBER},
+                        null, null, null)) {
+                    if (cursor != null && cursor.moveToFirst() && number != null) {
+                        String chosenNumber = cursor.getString(0);
+                        if (chosenNumber != null) {
+                            number.setText(chosenNumber);
+                            number.setSelection(number.length());
+                        }
+                    }
+                } catch (Exception error) {
+                    Toast.makeText(this, "Unable to read that contact.",
+                            Toast.LENGTH_SHORT).show();
+                }
+            }
+            return;
+        }
         if (request == REQUEST_DEFAULT_SMS) requestSmsPermissions();
         if (request == PICK_BACKGROUND && result != RESULT_OK) pendingConversationWallpaper = null;
         if (request == PICK_MMS_IMAGE) {
