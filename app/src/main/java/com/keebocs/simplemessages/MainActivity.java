@@ -358,7 +358,7 @@ public class MainActivity extends Activity {
         TextView avatar = text("",17);
         avatar.setGravity(android.view.Gravity.CENTER);
         styleContactAvatar(avatar,address);
-        LinearLayout.LayoutParams avatarLp        LinearLayout.LayoutParams avatarLp = new LinearLayout.LayoutParams(dp(40), dp(40));
+        LinearLayout.LayoutParams avatarLp = new LinearLayout.LayoutParams(dp(40), dp(40));
         avatarLp.leftMargin = dp(6);
         chatHeader.addView(avatar, avatarLp);
 
