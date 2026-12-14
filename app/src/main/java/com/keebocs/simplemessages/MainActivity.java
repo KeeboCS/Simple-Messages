@@ -1463,7 +1463,7 @@ public class MainActivity extends Activity {
                                     })
                             .setNegativeButton("Cancel", null).show();
                     break;
-                case 1:
+                case 0:
                     new AlertDialog.Builder(this).setTitle("Theme").setItems(new String[]{"Light", "Dark"}, (d, selected) -> {
                         appearance().edit().putBoolean("dark", selected == 1).apply();
                         recreate();
