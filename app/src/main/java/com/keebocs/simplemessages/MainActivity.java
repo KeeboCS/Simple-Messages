@@ -355,11 +355,37 @@ public class MainActivity extends Activity {
         if (address != null) loadConversation(address);
     }
 
-    private android.graphics.drawable.GradientDrawable bubbleBackground(int color) {
-        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(color);
-        bg.setCornerRadius(dp(18));
-        return bg;
+    private class MessageBubbleDrawable extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final int color;
+        private final boolean outgoing;
+        MessageBubbleDrawable(int color, boolean outgoing) { this.color = color; this.outgoing = outgoing; }
+        @Override public void draw(android.graphics.Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            float tail = dp(9), radius = dp(18);
+            float left = b.left, top = b.top, right = b.right, bottom = b.bottom - tail;
+            paint.setColor(color);
+            android.graphics.RectF bodyRect = new android.graphics.RectF(left, top, right, bottom);
+            canvas.drawRoundRect(bodyRect, radius, radius, paint);
+            android.graphics.Path path = new android.graphics.Path();
+            if (outgoing) {
+                path.moveTo(right - dp(24), bottom - dp(1));
+                path.quadTo(right - dp(12), bottom + dp(1), right - dp(3), b.bottom);
+                path.quadTo(right - dp(5), bottom - dp(1), right - dp(13), bottom - dp(9));
+            } else {
+                path.moveTo(left + dp(24), bottom - dp(1));
+                path.quadTo(left + dp(12), bottom + dp(1), left + dp(3), b.bottom);
+                path.quadTo(left + dp(5), bottom - dp(1), left + dp(13), bottom - dp(9));
+            }
+            path.close();
+            canvas.drawPath(path, paint);
+        }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        @Override public boolean getPadding(android.graphics.Rect padding) {
+            padding.set(dp(1), dp(1), dp(1), dp(9)); return true;
+        }
     }
 
     private void loadConversation(String address) {
@@ -386,7 +412,7 @@ public class MainActivity extends Activity {
                 LinearLayout bubble = new LinearLayout(this);
                 bubble.setOrientation(LinearLayout.VERTICAL);
                 bubble.setPadding(dp(13), dp(9), dp(13), dp(8));
-                bubble.setBackground(bubbleBackground(sent ? outgoing : incoming));
+                bubble.setBackground(new MessageBubbleDrawable(sent ? outgoing : incoming, sent));
 
                 TextView messageText = text(content == null ? "" : content, appearance().getInt("font_size", 16));
                 messageText.setTextColor(sent ? 0xffffffff : (appearance().getBoolean("dark", false) ? 0xfff5f7fa : 0xff18212b));
@@ -409,8 +435,8 @@ public class MainActivity extends Activity {
                 // Let each bubble wrap its content, while keeping a readable maximum width.
                 // Short messages stay compact; longer messages wrap naturally up to 78% of the screen.
                 int maxWidth = (int)(getResources().getDisplayMetrics().widthPixels * 0.78f);
+                messageText.setMaxWidth(Math.min(maxWidth, dp(320)) - dp(26));
                 bubble.setMinimumWidth(0);
-                bubble.setMaxWidth(Math.min(maxWidth, dp(320)));
                 line.addView(bubble, new LinearLayout.LayoutParams(-2, -2));
                 messages.addView(line, new LinearLayout.LayoutParams(-1, -2));
             }
