@@ -406,8 +406,12 @@ public class MainActivity extends Activity {
                 time.setGravity(android.view.Gravity.END);
                 bubble.addView(time);
 
+                // Let each bubble wrap its content, while keeping a readable maximum width.
+                // Short messages stay compact; longer messages wrap naturally up to 78% of the screen.
                 int maxWidth = (int)(getResources().getDisplayMetrics().widthPixels * 0.78f);
-                line.addView(bubble, new LinearLayout.LayoutParams(Math.min(maxWidth, dp(320)), -2));
+                bubble.setMinimumWidth(0);
+                bubble.setMaxWidth(Math.min(maxWidth, dp(320)));
+                line.addView(bubble, new LinearLayout.LayoutParams(-2, -2));
                 messages.addView(line, new LinearLayout.LayoutParams(-1, -2));
             }
             if (!found) {
