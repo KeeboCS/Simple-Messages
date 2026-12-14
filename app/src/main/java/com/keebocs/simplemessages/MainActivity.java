@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
     private boolean composingNew = false;
     private String activeFilter = "All";
     private LinearLayout filterTabs;
+    private String pendingConversationWallpaper = null;
     private android.content.SharedPreferences conversationPrefs() { return getSharedPreferences("conversation_state", MODE_PRIVATE); }
     private java.util.Set<String> savedSet(String key) { return new java.util.HashSet<>(conversationPrefs().getStringSet(key, new java.util.HashSet<>())); }
     private void setConversationFlag(String key, String address, boolean enabled) { java.util.Set<String> values=savedSet(key); String normalized=normalizeConversationAddress(address); if(enabled) values.add(normalized); else values.remove(normalized); conversationPrefs().edit().putStringSet(key,values).apply(); }
@@ -362,7 +363,7 @@ public class MainActivity extends Activity {
 
         TextView more = text("⋮", 25);
         more.setGravity(android.view.Gravity.CENTER);
-        more.setOnClickListener(v -> showSettings());
+        more.setOnClickListener(v -> showConversationSettings());
         chatHeader.addView(more, new LinearLayout.LayoutParams(dp(36), dp(44)));
         page.addView(chatHeader, 0);
 
@@ -429,7 +430,10 @@ public class MainActivity extends Activity {
         composerRow.addView(send, sendLp);
         page.addView(composerRow);
         applyAppearance();
-        if (address != null) loadConversation(address);
+        if (address != null) {
+            applyConversationAppearance(address);
+            loadConversation(address);
+        }
     }
 
     private class MessageBubbleDrawable extends android.graphics.drawable.Drawable {
@@ -468,9 +472,9 @@ public class MainActivity extends Activity {
     private void loadConversation(String address) {
         if (messages == null || !allowed(Manifest.permission.READ_SMS)) return;
         messages.removeAllViews();
-        int outgoing = appearance().getInt("bubble_outgoing", 0xff2864e8);
-        int incoming = appearance().getInt("bubble_incoming",
-                appearance().getBoolean("dark", false) ? 0xff263746 : 0xffffffff);
+        int outgoing = appearance().getInt(conversationKey("outgoing", address), appearance().getInt("bubble_outgoing", 0xff2864e8));
+        int incoming = appearance().getInt(conversationKey("incoming", address),
+                appearance().getInt("bubble_incoming", appearance().getBoolean("dark", false) ? 0xff263746 : 0xffffffff));
         try (Cursor cursor = getContentResolver().query(Telephony.Sms.CONTENT_URI,
                 new String[]{"address","body","type","date"}, null, null, "date ASC")) {
             boolean found = false;
@@ -735,6 +739,59 @@ public class MainActivity extends Activity {
         return android.graphics.Typeface.DEFAULT;
     }
 
+    private String conversationKey(String suffix, String address) {
+        return "conversation_" + Integer.toHexString(normalizeConversationAddress(address).hashCode()) + "_" + suffix;
+    }
+    private java.io.File conversationWallpaperFile(String address) {
+        return new java.io.File(getFilesDir(), "conversation_wallpaper_" + Integer.toHexString(normalizeConversationAddress(address).hashCode()));
+    }
+    private void applyConversationAppearance(String address) {
+        if (address == null || messageScroll == null) return;
+        java.io.File photo = conversationWallpaperFile(address);
+        if (photo.exists()) {
+            try {
+                android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(photo.getAbsolutePath(), bounds);
+                int sample=1;
+                while(bounds.outWidth/sample>1600 || bounds.outHeight/sample>1600) sample*=2;
+                android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();
+                opts.inSampleSize=sample; opts.inPreferredConfig=android.graphics.Bitmap.Config.RGB_565;
+                android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeFile(photo.getAbsolutePath(),opts);
+                if(bitmap!=null) {
+                    android.graphics.drawable.BitmapDrawable drawable=new android.graphics.drawable.BitmapDrawable(getResources(),bitmap);
+                    drawable.setGravity(android.view.Gravity.FILL);
+                    messageScroll.setBackground(drawable);
+                }
+            } catch(Exception ignored) {}
+        }
+    }
+    private void showConversationSettings() {
+        if(currentAddress==null) { showSettings(); return; }
+        String[] choices={"Choose conversation wallpaper","Remove conversation wallpaper","Outgoing bubble color","Incoming bubble color","Reset this conversation's appearance"};
+        new AlertDialog.Builder(this).setTitle("Conversation settings").setItems(choices,(dialog,which)->{
+            switch(which) {
+                case 0: pendingConversationWallpaper=currentAddress; chooseDocument("image/*",PICK_BACKGROUND); break;
+                case 1: conversationWallpaperFile(currentAddress).delete(); applyAppearance(); break;
+                case 2: chooseConversationBubbleColor(true); break;
+                case 3: chooseConversationBubbleColor(false); break;
+                case 4:
+                    appearance().edit().remove(conversationKey("outgoing",currentAddress)).remove(conversationKey("incoming",currentAddress)).apply();
+                    conversationWallpaperFile(currentAddress).delete(); applyAppearance(); loadConversation(currentAddress); break;
+            }
+        }).setNegativeButton("Close",null).show();
+    }
+    private void chooseConversationBubbleColor(boolean outgoing) {
+        String[] names={"Default blue","Sky blue","Teal","Purple","Rose","Slate","Green"};
+        int[] colors={0xff2864e8,0xff1687d9,0xff0d9488,0xff7654c8,0xffd14f78,0xff526273,0xff238653};
+        new AlertDialog.Builder(this).setTitle(outgoing?"This conversation's outgoing bubbles":"This conversation's incoming bubbles").setItems(names,(dialog,which)->{
+            int selected=colors[which];
+            if(!outgoing&&which==0) selected=appearance().getBoolean("dark",false)?0xff263746:0xffffffff;
+            appearance().edit().putInt(conversationKey(outgoing?"outgoing":"incoming",currentAddress),selected).apply();
+            loadConversation(currentAddress);
+        }).setNegativeButton("Cancel",null).show();
+    }
+
     private void chooseBubbleColor(boolean outgoing) {
         String[] names = {"Default blue", "Sky blue", "Teal", "Purple", "Rose", "Slate", "Green"};
         int[] colors = {0xff2864e8, 0xff1687d9, 0xff0d9488, 0xff7654c8, 0xffd14f78, 0xff526273, 0xff238653};
@@ -853,7 +910,10 @@ public class MainActivity extends Activity {
         if (result == RESULT_OK && data != null && data.getData() != null
                 && (request == PICK_BACKGROUND || request == PICK_FONT)) {
             try {
-                String filename = request == PICK_BACKGROUND ? "message_background" : "custom_font.ttf";
+                String filename = request == PICK_BACKGROUND
+                        ? (pendingConversationWallpaper == null ? "message_background" :
+                           "conversation_wallpaper_" + Integer.toHexString(normalizeConversationAddress(pendingConversationWallpaper).hashCode()))
+                        : "custom_font.ttf";
                 java.io.File target = new java.io.File(getFilesDir(), filename);
                 try (java.io.InputStream input = getContentResolver().openInputStream(data.getData());
                      java.io.OutputStream output = new java.io.FileOutputStream(target)) {
@@ -872,7 +932,14 @@ public class MainActivity extends Activity {
                     appearance().edit().putString("font", "Custom").apply();
                 }
                 applyAppearance();
+                if (request == PICK_BACKGROUND && pendingConversationWallpaper != null) {
+                    if (currentAddress != null && normalizeConversationAddress(currentAddress).equals(normalizeConversationAddress(pendingConversationWallpaper))) {
+                        applyConversationAppearance(currentAddress);
+                    }
+                    pendingConversationWallpaper = null;
+                }
             } catch (Exception e) {
+                pendingConversationWallpaper = null;
                 Toast.makeText(this, "Import failed: " + e.getMessage(), Toast.LENGTH_LONG).show();
             }
         }
