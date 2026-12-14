@@ -1542,13 +1542,13 @@ public class MainActivity extends Activity {
         conversationList.removeAllViews();
         java.util.LinkedHashMap<String, String[]> latest = new java.util.LinkedHashMap<>();
         try (Cursor cursor = getContentResolver().query(Telephony.Sms.CONTENT_URI,
-                new String[]{"address","body","date","type"}, null, null, "date DESC")) {
+                new String[]{"address","body","date","type","read"}, null, null, "date DESC")) {
             if (cursor != null) {
                 while (cursor.moveToNext() && latest.size() < 250) {
                     String address = cursor.getString(0);
                     String normalized = normalizeConversationAddress(address);
                     if (!normalized.isEmpty() && !latest.containsKey(normalized))
-                        latest.put(normalized, new String[]{address, cursor.getString(1), cursor.getString(2), cursor.getString(3)});
+                        latest.put(normalized, new String[]{address, cursor.getString(1), cursor.getString(2), cursor.getString(3), cursor.getString(4)});
                 }
             }
             java.util.ArrayList<java.util.Map.Entry<String,String[]>> ordered = new java.util.ArrayList<>(latest.entrySet());
@@ -1565,6 +1565,7 @@ public class MainActivity extends Activity {
                 java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault());
                 String when = stamp > 0 ? fmt.format(new java.util.Date(stamp)) : "";
 
+                boolean unread = "1".equals(entry.getValue()[3]) && "0".equals(entry.getValue()[4]);
                 LinearLayout row = new LinearLayout(this);
                 row.setGravity(android.view.Gravity.CENTER_VERTICAL);
                 row.setPadding(dp(2), dp(11), dp(2), dp(11));
@@ -1586,6 +1587,10 @@ public class MainActivity extends Activity {
                 snippet.setTextColor(isDarkMode() ? 0xffb8c2ce : 0xff667085);
                 snippet.setMaxLines(1);
                 snippet.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                if (unread) {
+                    snippet.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+                    snippet.setTextColor(isDarkMode() ? 0xffe3ebf8 : 0xff35435a);
+                }
                 details.addView(who);
                 details.addView(snippet);
                 row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1593,6 +1598,17 @@ public class MainActivity extends Activity {
                 TextView time = text(when, 11);
                 time.setTextColor(isDarkMode() ? 0xffb8c2ce : 0xff667085);
                 row.addView(time);
+                if (unread) {
+                    View unreadDot = new View(this);
+                    android.graphics.drawable.GradientDrawable dotBackground = new android.graphics.drawable.GradientDrawable();
+                    dotBackground.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                    dotBackground.setColor(0xff4785ff);
+                    unreadDot.setBackground(dotBackground);
+                    LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(8), dp(8));
+                    dotLp.leftMargin = dp(7);
+                    row.addView(unreadDot, dotLp);
+                    row.setContentDescription("Unread message from " + contactDisplayName(address));
+                }
                 boolean pinned = hasConversationFlag("pinned", address);
                 boolean archived = hasConversationFlag("archived", address);
                 boolean group = address != null && (address.contains(",") || address.contains(";"));
@@ -1624,11 +1640,16 @@ public class MainActivity extends Activity {
                 dividerLp.leftMargin = dp(60);
                 conversationList.addView(divider, dividerLp);
             }
-            if (latest.isEmpty()) {
-                TextView empty = text("No conversations yet. Tap New message to start.", 15);
-                empty.setPadding(dp(16), dp(24), dp(16), dp(24));
+            if (conversationList.getChildCount() == 0) {
+                String label = latest.isEmpty() ? "No conversations yet. Tap + to start."
+                        : "No " + activeFilter.toLowerCase(java.util.Locale.ROOT) + " conversations.";
+                TextView empty = text(label, 15);
+                empty.setGravity(android.view.Gravity.CENTER);
+                empty.setPadding(dp(16), dp(30), dp(16), dp(30));
                 conversationList.addView(empty);
             }
+            if (search != null && search.getText() != null && search.length() > 0)
+                filterConversationRows(search.getText().toString());
             status.setText("");
         } catch (Exception error) {
             status.setText("Unable to read SMS messages: " + error.getMessage());
