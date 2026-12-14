@@ -136,6 +136,10 @@ public class MainActivity extends Activity {
         currentAddress = null;
         composingNew = false;
         basePage("Messages", false);
+        // basePage creates a generic toolbar; this screen has its own custom toolbar.
+        // Remove the generic children so the title is not squeezed into a narrow column.
+        page.removeAllViews();
+        status = text("", 12);
         page.setPadding(dp(18), dp(10), dp(18), dp(8));
         boolean dark = appearance().getBoolean("dark", false);
         int primary = dark ? 0xfff5f7fa : 0xff111827;
@@ -176,6 +180,7 @@ public class MainActivity extends Activity {
         settingsButton.setOnClickListener(v -> showSettings());
         toolbar.addView(settingsButton);
         page.addView(toolbar);
+        page.addView(status);
 
         search = new EditText(this);
         search.setSingleLine(true);
