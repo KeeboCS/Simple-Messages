@@ -83,6 +83,16 @@ public class MainActivity extends Activity {
         requestDefaultSmsRole();
     }
 
+    @Override public void onBackPressed() {
+        if ("conversation_settings".equals(visibleScreen) && currentAddress != null) {
+            showConversationScreen(currentAddress);
+        } else if (!"messages".equals(visibleScreen)) {
+            showHomeScreen();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
@@ -1314,29 +1324,265 @@ public class MainActivity extends Activity {
         dialog.show();
         refresh.run();
     }
-    private void showConversationSettings() {
-        if(currentAddress==null) { showSettings(); return; }
-        String[] choices={"Choose conversation wallpaper","Wallpaper brightness, blur & preview","Conversation font & preview","Remove conversation wallpaper","Outgoing bubble color","Incoming bubble color","Reset this conversation's appearance"};
-        new AlertDialog.Builder(this).setTitle("Conversation settings").setItems(choices,(dialog,which)->{
-            switch(which) {
-                case 0: pendingConversationWallpaper=currentAddress; chooseDocument("image/*",PICK_BACKGROUND); break;
-                case 1: showWallpaperPreview(); break;
-                case 2: showConversationFontSettings(); break;
-                case 3: conversationWallpaperFile(currentAddress).delete(); applyAppearance(); break;
-                case 4: chooseConversationBubbleColor(true); break;
-                case 5: chooseConversationBubbleColor(false); break;
-                case 6:
-                    appearance().edit().remove(conversationKey("outgoing",currentAddress))
-                            .remove(conversationKey("incoming",currentAddress))
-                            .remove(conversationKey("brightness",currentAddress))
-                            .remove(conversationKey("blur",currentAddress))
-                            .remove(conversationKey("font",currentAddress))
-                            .remove(conversationKey("font_size",currentAddress))
-                            .remove(conversationKey("bold",currentAddress)).apply();
-                    conversationWallpaperFile(currentAddress).delete(); applyAppearance(); loadConversation(currentAddress); break;
-            }
-        }).setNegativeButton("Close",null).show();
+    private void addConversationSettingRow(LinearLayout parent, String symbol,
+            String label, String detail, Runnable onClick) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(13), dp(10), dp(13));
+        TextView icon = text(symbol, 22);
+        icon.setTextColor(0xffdfebff);
+        icon.setGravity(android.view.Gravity.CENTER);
+        row.addView(icon, new LinearLayout.LayoutParams(dp(35), dp(42)));
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setPadding(dp(9), 0, dp(3), 0);
+        TextView title = text(label, 15);
+        title.setTextColor(0xfff6f8ff);
+        title.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        labels.addView(title);
+        if (detail != null && !detail.isEmpty()) {
+            TextView summary = text(detail, 12);
+            summary.setTextColor(0xffa9bacd);
+            labels.addView(summary);
+        }
+        row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView arrow = text("›", 25);
+        arrow.setTextColor(0xff94baff);
+        arrow.setGravity(android.view.Gravity.CENTER);
+        row.addView(arrow, new LinearLayout.LayoutParams(dp(24), -2));
+        android.graphics.drawable.GradientDrawable card =
+                new android.graphics.drawable.GradientDrawable();
+        card.setColor(0xff253140);
+        card.setCornerRadius(dp(16));
+        row.setBackground(card);
+        row.setOnClickListener(v -> onClick.run());
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(7);
+        parent.addView(row, lp);
     }
+
+    private void chooseBuiltInConversationWallpaper(String address) {
+        String[] choices = {"Mountain Lake Sunset", "Blue Twilight", "No wallpaper"};
+        String[] values = {"mountain", "twilight", "none"};
+        new AlertDialog.Builder(this).setTitle("Built-in wallpapers")
+                .setItems(choices, (dialog, selected) -> {
+                    appearance().edit().putString(conversationKey("builtin", address),
+                            values[selected]).apply();
+                    // Built-in selection replaces the conversation's previously chosen gallery photo.
+                    conversationWallpaperFile(address).delete();
+                    showConversationSettings();
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void showConversationSettings() {
+        if (currentAddress == null) { showSettings(); return; }
+        final String address = currentAddress;
+        visibleScreen = "conversation_settings";
+        basePage("Conversation Settings", true);
+        page.removeAllViews();
+        status = text("", 12);
+        page.setBackgroundColor(0xff111923);
+        page.setPadding(dp(12), dp(12), dp(12), dp(8));
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        TextView back = text("‹", 31);
+        back.setContentDescription("Return to conversation");
+        back.setTextColor(0xffffffff);
+        back.setGravity(android.view.Gravity.CENTER);
+        back.setOnClickListener(v -> showConversationScreen(address));
+        heading.addView(back, new LinearLayout.LayoutParams(dp(44), dp(48)));
+        TextView title = text("Conversation Settings", 22);
+        title.setTextColor(0xffffffff);
+        title.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        page.addView(heading);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(2), dp(8), dp(2), dp(20));
+        scroll.addView(content);
+
+        int initialBrightness = appearance().getInt(conversationKey("brightness", address), 88);
+        int initialBlur = appearance().getInt(conversationKey("blur", address), 0);
+        String builtIn = appearance().getString(conversationKey("builtin", address), "mountain");
+        java.io.File userPhoto = conversationWallpaperFile(address);
+        final String scene = "none".equals(builtIn) ? "mountain" : builtIn;
+
+        FrameLayout banner = new FrameLayout(this);
+        banner.setBackground(new ScenicLakeDrawable(scene, initialBrightness, initialBlur));
+        TextView change = text("▣  Change Background", 17);
+        change.setTextColor(0xffffffff);
+        change.setGravity(android.view.Gravity.CENTER);
+        change.setPadding(dp(15), dp(10), dp(15), dp(10));
+        android.graphics.drawable.GradientDrawable buttonBg =
+                new android.graphics.drawable.GradientDrawable();
+        buttonBg.setColor(0xdf142637);
+        buttonBg.setCornerRadius(dp(22));
+        change.setBackground(buttonBg);
+        FrameLayout.LayoutParams changeLp = new FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+        changeLp.bottomMargin = dp(14);
+        banner.addView(change, changeLp);
+        banner.setOnClickListener(v -> chooseBuiltInConversationWallpaper(address));
+        android.graphics.drawable.GradientDrawable bannerBorder =
+                new android.graphics.drawable.GradientDrawable();
+        banner.setClipToOutline(true);
+        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(-1, dp(176));
+        heroLp.bottomMargin = dp(14);
+        content.addView(banner, heroLp);
+
+        addConversationSettingRow(content, "▧", "Choose from Gallery",
+                userPhoto.exists() ? "Custom conversation photo selected" : "Use a photo on your phone",
+                () -> { pendingConversationWallpaper = address;
+                    chooseDocument("image/*", PICK_BACKGROUND); });
+        addConversationSettingRow(content, "▣", "Built-in Wallpapers",
+                "Mountain Lake Sunset, Blue Twilight, or none",
+                () -> chooseBuiltInConversationWallpaper(address));
+
+        TextView brightnessLabel = text("☼  Background Brightness   " + initialBrightness + "%", 15);
+        brightnessLabel.setTextColor(0xfff2f6ff);
+        brightnessLabel.setPadding(dp(10), dp(10), dp(10), 0);
+        content.addView(brightnessLabel);
+        SeekBar brightness = new SeekBar(this);
+        brightness.setMax(150);
+        brightness.setProgress(initialBrightness);
+        content.addView(brightness);
+
+        TextView blurLabel = text("◌  Background Blur   " + initialBlur, 15);
+        blurLabel.setTextColor(0xfff2f6ff);
+        blurLabel.setPadding(dp(10), dp(11), dp(10), 0);
+        content.addView(blurLabel);
+        SeekBar blur = new SeekBar(this);
+        blur.setMax(10);
+        blur.setProgress(initialBlur);
+        content.addView(blur);
+
+        Runnable previewWallpaper = () -> {
+            int light = brightness.getProgress(), soft = blur.getProgress();
+            brightnessLabel.setText("☼  Background Brightness   " + light + "%");
+            blurLabel.setText("◌  Background Blur   " + soft);
+            banner.setBackground(new ScenicLakeDrawable(scene, light, soft));
+        };
+        SeekBar.OnSeekBarChangeListener sliderListener = new SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                previewWallpaper.run();
+            }
+            public void onStartTrackingTouch(SeekBar bar) {}
+            public void onStopTrackingTouch(SeekBar bar) {
+                appearance().edit()
+                        .putInt(conversationKey("brightness", address), brightness.getProgress())
+                        .putInt(conversationKey("blur", address), blur.getProgress()).apply();
+            }
+        };
+        brightness.setOnSeekBarChangeListener(sliderListener);
+        blur.setOnSeekBarChangeListener(sliderListener);
+
+        TextView paletteTitle = text("Message Bubble Colour", 16);
+        paletteTitle.setTextColor(0xffffffff);
+        paletteTitle.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        paletteTitle.setPadding(dp(11), dp(17), dp(4), dp(10));
+        content.addView(paletteTitle);
+
+        int[] colors = {0xff2864e8,0xff0d9488,0xff9956d3,0xffef5350,0xffff8b24,0xff6b7280};
+        LinearLayout palette = new LinearLayout(this);
+        palette.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        palette.setPadding(dp(8), dp(1), dp(8), dp(10));
+        int chosenColor = appearance().getInt(conversationKey("outgoing", address), 0xff2864e8);
+        for (int color : colors) {
+            TextView swatch = text(color == chosenColor ? "✓" : "", 17);
+            swatch.setTextColor(0xffffffff);
+            swatch.setGravity(android.view.Gravity.CENTER);
+            android.graphics.drawable.GradientDrawable circle =
+                    new android.graphics.drawable.GradientDrawable();
+            circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            circle.setColor(color);
+            circle.setStroke(dp(color == chosenColor ? 3 : 1),
+                    color == chosenColor ? 0xffe6f5ff : 0x886e7890);
+            swatch.setBackground(circle);
+            swatch.setOnClickListener(v -> {
+                appearance().edit().putInt(conversationKey("outgoing", address), color).apply();
+                showConversationSettings();
+            });
+            LinearLayout.LayoutParams swatchLp = new LinearLayout.LayoutParams(0, dp(43), 1);
+            swatchLp.leftMargin = dp(4);
+            swatchLp.rightMargin = dp(4);
+            palette.addView(swatch, swatchLp);
+        }
+        content.addView(palette);
+
+        TextView previewLabel = text("Preview", 16);
+        previewLabel.setTextColor(0xffffffff);
+        previewLabel.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        previewLabel.setPadding(dp(11), dp(10), dp(4), dp(9));
+        content.addView(previewLabel);
+
+        FrameLayout preview = new FrameLayout(this);
+        preview.setBackground(new ScenicLakeDrawable(scene, initialBrightness, initialBlur));
+        LinearLayout examples = new LinearLayout(this);
+        examples.setOrientation(LinearLayout.VERTICAL);
+        examples.setPadding(dp(12), dp(13), dp(12), dp(13));
+
+        TextView incoming = text("Hey! How's it going?", 15);
+        incoming.setTextColor(0xffffffff);
+        incoming.setPadding(dp(14), dp(11), dp(14), dp(11));
+        android.graphics.drawable.GradientDrawable incomingBubble =
+                new android.graphics.drawable.GradientDrawable();
+        incomingBubble.setColor(0xff414956);
+        incomingBubble.setCornerRadius(dp(20));
+        incoming.setBackground(incomingBubble);
+        examples.addView(incoming, new LinearLayout.LayoutParams(-2, -2));
+
+        TextView outgoing = text("Pretty good! 😊", 15);
+        outgoing.setTextColor(0xffffffff);
+        outgoing.setPadding(dp(14), dp(11), dp(14), dp(11));
+        android.graphics.drawable.GradientDrawable outgoingBubble =
+                new android.graphics.drawable.GradientDrawable();
+        outgoingBubble.setColor(chosenColor);
+        outgoingBubble.setCornerRadius(dp(20));
+        outgoing.setBackground(outgoingBubble);
+        LinearLayout.LayoutParams outgoingLp = new LinearLayout.LayoutParams(-2, -2);
+        outgoingLp.gravity = android.view.Gravity.END;
+        outgoingLp.topMargin = dp(13);
+        examples.addView(outgoing, outgoingLp);
+        preview.addView(examples);
+        LinearLayout.LayoutParams previewLp = new LinearLayout.LayoutParams(-1, dp(154));
+        content.addView(preview, previewLp);
+
+        addConversationSettingRow(content, "◉", "Incoming bubble colour",
+                "Choose the colour of received messages", () -> chooseConversationBubbleColor(false));
+        addConversationSettingRow(content, "Aa", "Conversation font & preview",
+                "Font style, size and bold text", () -> showConversationFontSettings());
+        addConversationSettingRow(content, "↺", "Reset conversation appearance",
+                "Restore default colours, wallpaper and font", () -> {
+                    appearance().edit()
+                            .remove(conversationKey("outgoing", address))
+                            .remove(conversationKey("incoming", address))
+                            .remove(conversationKey("brightness", address))
+                            .remove(conversationKey("blur", address))
+                            .remove(conversationKey("builtin", address))
+                            .remove(conversationKey("font", address))
+                            .remove(conversationKey("font_size", address))
+                            .remove(conversationKey("bold", address)).apply();
+                    conversationWallpaperFile(address).delete();
+                    showConversationSettings();
+                });
+        if (userPhoto.exists()) {
+            addConversationSettingRow(content, "◫", "Preview gallery wallpaper",
+                    "Open the brightness and blur photo preview", () -> showWallpaperPreview());
+        }
+
+        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        previewWallpaper.run();
+    }
+
     private void showConversationFontSettings() {
         if (currentAddress == null) return;
         final String address = currentAddress;
@@ -1423,7 +1669,8 @@ public class MainActivity extends Activity {
             int selected=colors[which];
             if(!outgoing&&which==0) selected=appearance().getBoolean("dark",false)?0xff263746:0xffffffff;
             appearance().edit().putInt(conversationKey(outgoing?"outgoing":"incoming",currentAddress),selected).apply();
-            loadConversation(currentAddress);
+            if ("chat".equals(visibleScreen)) loadConversation(currentAddress);
+            else if ("conversation_settings".equals(visibleScreen)) showConversationSettings();
         }).setNegativeButton("Cancel",null).show();
     }
 
@@ -1640,8 +1887,11 @@ public class MainActivity extends Activity {
                 }
                 applyAppearance();
                 if (request == PICK_BACKGROUND && pendingConversationWallpaper != null) {
-                    if (currentAddress != null && normalizeConversationAddress(currentAddress).equals(normalizeConversationAddress(pendingConversationWallpaper))) {
-                        applyConversationAppearance(currentAddress);
+                    if (currentAddress != null &&
+                            normalizeConversationAddress(currentAddress).equals(
+                                    normalizeConversationAddress(pendingConversationWallpaper))) {
+                        if ("conversation_settings".equals(visibleScreen)) showConversationSettings();
+                        else applyConversationAppearance(currentAddress);
                     }
                     pendingConversationWallpaper = null;
                 }
