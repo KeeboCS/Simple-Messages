@@ -479,17 +479,37 @@ public class MainActivity extends Activity {
         int accent = slot == 1 ? 0xff0d9488 : 0xff2864e8;
 
         TextView simIcon = new TextView(this);
-        simIcon.setText("SIM");
+        simIcon.setText(info == null ? "SIM" : "SIM " + (slot + 1));
         simIcon.setTextSize(10);
         simIcon.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
         simIcon.setTextColor(accent);
         simIcon.setGravity(android.view.Gravity.CENTER);
-        android.graphics.drawable.GradientDrawable simShape = new android.graphics.drawable.GradientDrawable();
-        simShape.setColor(0xffedf2ff);
-        simShape.setCornerRadius(dp(5));
-        simShape.setStroke(dp(1), accent);
-        simIcon.setBackground(simShape);
-        card.addView(simIcon, new LinearLayout.LayoutParams(dp(40), dp(27)));
+        // SIM-card silhouette with the characteristic clipped top-right corner.
+        simIcon.setBackground(new android.graphics.drawable.Drawable() {
+            private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override public void draw(android.graphics.Canvas canvas) {
+                android.graphics.Rect b = getBounds();
+                float cut = dp(9);
+                android.graphics.Path path = new android.graphics.Path();
+                path.moveTo(b.left, b.top);
+                path.lineTo(b.right - cut, b.top);
+                path.lineTo(b.right, b.top + cut);
+                path.lineTo(b.right, b.bottom);
+                path.lineTo(b.left, b.bottom);
+                path.close();
+                paint.setColor(0xffedf2ff);
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                canvas.drawPath(path, paint);
+                paint.setColor(accent);
+                paint.setStyle(android.graphics.Paint.Style.STROKE);
+                paint.setStrokeWidth(dp(1));
+                canvas.drawPath(path, paint);
+            }
+            @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+            @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+            @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        });
+        card.addView(simIcon, new LinearLayout.LayoutParams(dp(48), dp(29)));
 
         TextView digits = text(info == null ? "No SIM" : lastFourForSim(info), 11);
         digits.setGravity(android.view.Gravity.CENTER);
