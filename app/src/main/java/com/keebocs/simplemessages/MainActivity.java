@@ -713,7 +713,9 @@ public class MainActivity extends Activity {
         currentAddress = address;
         composingNew = address == null;
         basePage(address == null ? "New message" : address, true);
-        page.setBackgroundColor(0xff101820);
+        page.setBackgroundColor(0xff000000);
+        getWindow().setStatusBarColor(0xff000000);
+        getWindow().setNavigationBarColor(0xff000000);
         status.setTextColor(0xffc2d1de);
         page.setPadding(dp(10), dp(10), dp(10), dp(9));
 
@@ -722,7 +724,7 @@ public class MainActivity extends Activity {
         LinearLayout chatHeader = new LinearLayout(this);
         chatHeader.setGravity(android.view.Gravity.CENTER_VERTICAL);
         chatHeader.setPadding(dp(2), dp(4), dp(2), dp(12));
-        chatHeader.setBackgroundColor(0xff101820);
+        chatHeader.setBackgroundColor(0xff000000);
 
         TextView back = text("‹", 32);
         back.setGravity(android.view.Gravity.CENTER);
@@ -867,7 +869,7 @@ public class MainActivity extends Activity {
         simControlRow = new LinearLayout(this);
         simControlRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         simControlRow.setPadding(dp(12), dp(4), dp(12), dp(4));
-        simControlRow.setBackgroundColor(0xff101820);
+        simControlRow.setBackgroundColor(0xff000000);
         TextView simLabel = text("Send using", 12);
         simLabel.setTextColor(0xffaebdd1);
         simControlRow.addView(simLabel);
@@ -937,12 +939,11 @@ public class MainActivity extends Activity {
         sendLp.leftMargin = dp(8);
         composerRow.addView(send, sendLp);
         page.addView(composerRow);
-        composerRow.setBackgroundColor(0xff101820);
+        composerRow.setBackgroundColor(0xff000000);
         if (messageScroll != null) messageScroll.setBackground(null);
         applyAppearance();
         if (address == null) {
-            // New messages should share the scenic conversation look, not a blank dark panel.
-            messageScroll.setBackground(new ScenicLakeDrawable("mountain", 88, 0));
+            messageScroll.setBackgroundColor(0xff000000);
         } else {
             applyConversationAppearance(address);
             loadConversation(address);
@@ -1029,7 +1030,7 @@ public class MainActivity extends Activity {
         int outgoing = appearance().getInt(conversationKey("outgoing", address),
                 appearance().getInt("bubble_outgoing", 0xff2864e8));
         int incoming = appearance().getInt(conversationKey("incoming", address),
-                appearance().getInt("bubble_incoming", 0xff303744));
+                appearance().getInt("bubble_incoming", 0xff252525));
         String chatFont = appearance().getString(conversationKey("font", address), "Use global font");
         String effectiveFont = "Use global font".equals(chatFont)
                 ? appearance().getString("font", "System default") : chatFont;
@@ -1368,8 +1369,8 @@ public class MainActivity extends Activity {
                 return;
             }
         }
-        String builtIn = appearance().getString(conversationKey("builtin", address), "mountain");
-        if ("none".equals(builtIn)) messageScroll.setBackgroundColor(0xff142133);
+        String builtIn = appearance().getString(conversationKey("builtin", address), "none");
+        if ("none".equals(builtIn)) messageScroll.setBackgroundColor(0xff000000);
         else messageScroll.setBackground(new ScenicLakeDrawable(builtIn, brightness, blur));
     }
 
@@ -1541,12 +1542,13 @@ public class MainActivity extends Activity {
 
         int initialBrightness = appearance().getInt(conversationKey("brightness", address), 88);
         int initialBlur = appearance().getInt(conversationKey("blur", address), 0);
-        String builtIn = appearance().getString(conversationKey("builtin", address), "mountain");
+        String builtIn = appearance().getString(conversationKey("builtin", address), "none");
         java.io.File userPhoto = conversationWallpaperFile(address);
-        final String scene = "none".equals(builtIn) ? "mountain" : builtIn;
+        final String scene = builtIn;
 
         FrameLayout banner = new FrameLayout(this);
-        banner.setBackground(new ScenicLakeDrawable(scene, initialBrightness, initialBlur));
+        if ("none".equals(scene)) banner.setBackgroundColor(0xff000000);
+        else banner.setBackground(new ScenicLakeDrawable(scene, initialBrightness, initialBlur));
         TextView change = text("▣  Change Background", 17);
         change.setTextColor(0xffffffff);
         change.setGravity(android.view.Gravity.CENTER);
@@ -1598,7 +1600,8 @@ public class MainActivity extends Activity {
             int light = brightness.getProgress(), soft = blur.getProgress();
             brightnessLabel.setText("☼  Background Brightness   " + light + "%");
             blurLabel.setText("◌  Background Blur   " + soft);
-            banner.setBackground(new ScenicLakeDrawable(scene, light, soft));
+            if ("none".equals(scene)) banner.setBackgroundColor(0xff000000);
+            else banner.setBackground(new ScenicLakeDrawable(scene, light, soft));
         };
         SeekBar.OnSeekBarChangeListener sliderListener = new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
