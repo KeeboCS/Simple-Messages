@@ -1197,14 +1197,15 @@ public class MainActivity extends Activity {
                         final android.graphics.Paint p = new android.graphics.Paint(3);
                         @Override protected void onDraw(android.graphics.Canvas c) {
                             super.onDraw(c);
-                            float x = getWidth()/2f, y = getHeight()/2f;
+                            float x = getWidth()/2f, y = getHeight()/2f - dp(5);
                             android.graphics.Path shape = new android.graphics.Path();
                             shape.moveTo(x-dp(13), y-dp(17)); shape.lineTo(x+dp(5), y-dp(17));
                             shape.lineTo(x+dp(13), y-dp(9)); shape.lineTo(x+dp(13), y+dp(17));
                             shape.lineTo(x-dp(13), y+dp(17)); shape.close();
-                            p.setColor(accent); p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(dp(2)); c.drawPath(shape,p);
+                            p.setColor(accent); p.setStyle(android.graphics.Paint.Style.FILL); c.drawPath(shape,p);
                             p.setStyle(android.graphics.Paint.Style.FILL); p.setTextAlign(android.graphics.Paint.Align.CENTER);
-                            p.setTextSize(dp(15)); c.drawText(item == null ? "?" : String.valueOf(slot+1),x,y+dp(5),p);
+                            p.setColor(0xffffffff); p.setTextSize(dp(15)); c.drawText(item == null ? "?" : String.valueOf(slot+1),x,y+dp(5),p);
+                            if (item != null) { String last = lastFourForSim(item).replace("•", ""); if (last.isEmpty() && simPrefs().getBoolean("show_last_four", true)) last = "••••"; p.setColor(0xffffffff); p.setTextSize(dp(9)); c.drawText(last,x,y+dp(27),p); }
                             if(data){p.setColor(0xffffffff);p.setTextSize(dp(10));c.drawText("↕",x+dp(18),y-dp(10),p);}
                         }
                     };
