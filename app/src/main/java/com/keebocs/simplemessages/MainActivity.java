@@ -251,7 +251,7 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable logo =
                 new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                        new int[]{0xff17b76d, 0xff087b4f});
+                        new int[]{inboxAccent(0xff17b76d), inboxAccent(0xff087b4f)});
         logo.setCornerRadius(dp(14));
         appIcon.setBackground(logo);
         appIcon.setElevation(dp(3));
@@ -270,7 +270,7 @@ public class MainActivity extends Activity {
 
         ImageView searchAction = new ImageView(this);
         searchAction.setImageResource(android.R.drawable.ic_menu_search);
-        searchAction.setColorFilter(0xffb9e8cb);
+        searchAction.setColorFilter(inboxAccent(0xffb9e8cb));
         searchAction.setContentDescription("Search conversations");
         searchAction.setPadding(dp(9), dp(9), dp(9), dp(9));
         searchAction.setOnClickListener(v -> {
@@ -284,9 +284,9 @@ public class MainActivity extends Activity {
         });
         toolbar.addView(searchAction, new LinearLayout.LayoutParams(dp(44), dp(44)));
         TextView settingsButton = toolbarIcon("⋮", "More options", 26);
-        settingsButton.setTextColor(0xffc5e8d3);
+        settingsButton.setTextColor(inboxAccent(0xffc5e8d3));
         android.graphics.drawable.GradientDrawable settingsBackground = new android.graphics.drawable.GradientDrawable();
-        settingsBackground.setColor(0xff173b2c);
+        settingsBackground.setColor(inboxAccent(0xff173b2c));
         settingsBackground.setCornerRadius(dp(15));
         settingsButton.setBackground(settingsBackground);
         settingsButton.setOnClickListener(v -> showSettings());
@@ -299,16 +299,16 @@ public class MainActivity extends Activity {
         search.setHint("Search conversations");
         search.setTextSize(displaySize == 0 ? 15 : displaySize == 1 ? 17 : 19);
         search.setTextColor(dark ? 0xfff6f9ff : 0xff202a36);
-        search.setHintTextColor(0xffb1d6c2);
+        search.setHintTextColor(inboxAccent(0xffb1d6c2));
         search.setCompoundDrawablesWithIntrinsicBounds(android.R.drawable.ic_menu_search, 0, 0, 0);
         search.setCompoundDrawablePadding(dp(10));
         search.setCompoundDrawableTintList(
-                android.content.res.ColorStateList.valueOf(0xffb1dec5));
+                android.content.res.ColorStateList.valueOf(inboxAccent(0xffb1dec5)));
         search.setPadding(dp(14), dp(12), dp(14), dp(12));
         android.graphics.drawable.GradientDrawable searchBg = new android.graphics.drawable.GradientDrawable();
         searchBg.setCornerRadius(dp(26));
-        searchBg.setColor(0xff165038);
-        searchBg.setStroke(dp(1), 0xff2b7856);
+        searchBg.setColor(inboxAccent(0xff165038));
+        searchBg.setStroke(dp(1), inboxAccent(0xff2b7856));
         search.setBackground(searchBg);
         LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(-1, -2);
         searchLp.topMargin = dp(7);
@@ -353,7 +353,7 @@ public class MainActivity extends Activity {
         floatingCompose.setTextColor(0xffffffff);
         android.graphics.drawable.GradientDrawable fabBackground = new android.graphics.drawable.GradientDrawable();
         fabBackground.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        fabBackground.setColor(0xff15bf70);
+        fabBackground.setColor(inboxAccent(0xff15bf70));
         floatingCompose.setBackground(fabBackground);
         floatingCompose.setElevation(dp(7));
         floatingCompose.setOnClickListener(v -> showConversationScreen(null));
@@ -384,18 +384,18 @@ public class MainActivity extends Activity {
             android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
             bg.setCornerRadius(dp(18));
             if (selected && "messages".equals(visibleScreen)) {
-                bg.setColors(new int[]{0xff169d63, 0xff0a784b});
+                bg.setColors(new int[]{inboxAccent(0xff169d63), inboxAccent(0xff0a784b)});
                 bg.setOrientation(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT);
                 tab.setElevation(dp(3));
             } else {
-                bg.setColor("messages".equals(visibleScreen) ? 0xff192e24 :
+                bg.setColor("messages".equals(visibleScreen) ? inboxAccent(0xff192e24) :
                         (dark ? 0xff202b38 : 0xffe9edf4));
-                if ("messages".equals(visibleScreen)) bg.setStroke(dp(1), 0xff325641);
+                if ("messages".equals(visibleScreen)) bg.setStroke(dp(1), inboxAccent(0xff325641));
                 tab.setElevation(0);
             }
             tab.setBackground(bg);
             tab.setTextColor(selected ? 0xffffffff :
-                    ("messages".equals(visibleScreen) ? 0xffb9d1c3 :
+                    ("messages".equals(visibleScreen) ? inboxAccent(0xffb9d1c3) :
                     (dark ? 0xffd7e0eb : 0xff475467)));
         }
     }
@@ -403,7 +403,7 @@ public class MainActivity extends Activity {
     private void appendBottomNavigation(String current) {
         boolean dark = isDarkMode();
         View separator = new View(this);
-        separator.setBackgroundColor("Messages".equals(current) ? 0xff244233 : (dark ? 0xff2a3b50 : 0xffe1e7ef));
+        separator.setBackgroundColor("Messages".equals(current) ? inboxAccent(0xff244233) : (dark ? 0xff2a3b50 : 0xffe1e7ef));
         LinearLayout.LayoutParams divider = new LinearLayout.LayoutParams(-1, dp(1));
         divider.topMargin = dp(6);
         page.addView(separator, divider);
@@ -433,8 +433,8 @@ public class MainActivity extends Activity {
         icon.setPadding(dp(3), dp(3), dp(3), dp(3));
         TextView name=text(label, displaySize == 0 ? 11 : displaySize == 1 ? 13 : 15);
         name.setGravity(android.view.Gravity.CENTER);
-        int color = selected ? 0xff35d78e :
-                ("messages".equals(visibleScreen) ? 0xffb8cdbc :
+        int color = selected ? inboxAccent(0xff35d78e) :
+                ("messages".equals(visibleScreen) ? inboxAccent(0xffb8cdbc) :
                 0xffaeb9c7);
         icon.setColorFilter(color);
         name.setTextColor(color);
@@ -448,10 +448,10 @@ public class MainActivity extends Activity {
             android.graphics.drawable.GradientDrawable navHighlight =
                     new android.graphics.drawable.GradientDrawable();
             navHighlight.setCornerRadius(dp(16));
-            navHighlight.setColors(new int[]{0xff114931, 0xff17392b});
+            navHighlight.setColors(new int[]{inboxAccent(0xff114931), inboxAccent(0xff17392b)});
             navHighlight.setOrientation(
                     android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT);
-            navHighlight.setStroke(dp(1), 0xff2b7552);
+            navHighlight.setStroke(dp(1), inboxAccent(0xff2b7552));
             item.setBackground(navHighlight);
         }
         item.setOnClickListener(v->action.run());
@@ -1810,6 +1810,59 @@ public class MainActivity extends Activity {
                 }).setNegativeButton("Cancel", null).show();
     }
 
+    private int inboxAccent(int original) {
+        int chosen = appearance().getInt("inbox_accent", 0xff15bf70);
+        if (chosen == 0xff15bf70) return original;
+        float[] base = new float[3], target = new float[3];
+        android.graphics.Color.colorToHSV(original, base);
+        android.graphics.Color.colorToHSV(chosen, target);
+        base[0] = target[0];
+        base[1] = Math.min(1f, base[1] * target[1] / 0.89f);
+        base[2] = Math.max(base[2] * 0.55f, Math.min(1f, base[2] * target[2] / 0.75f));
+        return android.graphics.Color.HSVToColor(base);
+    }
+
+    private void showInboxAccentPicker() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(20), dp(12), dp(20), dp(12));
+        int current = appearance().getInt("inbox_accent", 0xff15bf70);
+        TextView preview = text("Color preview", 18);
+        preview.setGravity(android.view.Gravity.CENTER);
+        preview.setPadding(0, dp(16), 0, dp(16));
+        panel.addView(preview);
+        int[] channels = {android.graphics.Color.red(current), android.graphics.Color.green(current), android.graphics.Color.blue(current)};
+        String[] labels = {"Red", "Green", "Blue"};
+        Runnable refresh = () -> {
+            int c = android.graphics.Color.rgb(channels[0], channels[1], channels[2]);
+            preview.setBackgroundColor(c);
+            preview.setTextColor((channels[0]*299+channels[1]*587+channels[2]*114)/1000 > 140 ? 0xff000000 : 0xffffffff);
+            preview.setText(String.format(java.util.Locale.ROOT, "#%06X", c & 0xffffff));
+        };
+        for (int i=0;i<3;i++) {
+            final int index=i;
+            panel.addView(text(labels[i], 14));
+            android.widget.SeekBar slider = new android.widget.SeekBar(this);
+            slider.setMax(255);
+            slider.setProgress(channels[i]);
+            slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                public void onProgressChanged(android.widget.SeekBar bar, int value, boolean user) { channels[index]=value; refresh.run(); }
+                public void onStartTrackingTouch(android.widget.SeekBar bar) {}
+                public void onStopTrackingTouch(android.widget.SeekBar bar) {}
+            });
+            panel.addView(slider);
+        }
+        refresh.run();
+        new AlertDialog.Builder(this).setTitle("Inbox accent color").setView(panel)
+            .setPositiveButton("Apply", (d,w) -> {
+                appearance().edit().putInt("inbox_accent", android.graphics.Color.rgb(channels[0],channels[1],channels[2])).apply();
+                showHomeScreen();
+            }).setNeutralButton("Reset green", (d,w) -> {
+                appearance().edit().remove("inbox_accent").apply();
+                showHomeScreen();
+            }).setNegativeButton("Cancel", null).show();
+    }
+
     private void showSettings() {
         visibleScreen = "settings";
         currentAddress = null;
@@ -1828,7 +1881,7 @@ public class MainActivity extends Activity {
                 "Font style", "Import TTF / OTF font",
                 "Font size", "Bold / regular", "Choose background photo",
                 "Background: full / half screen", "Remove background photo",
-                "SIM & SMS settings", "Customize SIM cards", "Outgoing bubble color", "Incoming bubble color"};
+                "SIM & SMS settings", "Customize SIM cards", "Outgoing bubble color", "Incoming bubble color", "Inbox accent color"};
         for (int i = 0; i < choices.length; i++) {
             if (i == 0 || i == 6 || i == 9 || i == 11) {
                 String heading = i == 0 ? "APPEARANCE" : i == 6 ? "WALLPAPERS" :
@@ -1864,6 +1917,7 @@ public class MainActivity extends Activity {
 
     private void openSettingOption(int which) {
             switch (which) {
+                case 13: showInboxAccentPicker(); break;
                 case 1:
                     new AlertDialog.Builder(this)
                             .setTitle("Conversation display size")
@@ -2330,7 +2384,7 @@ public class MainActivity extends Activity {
                 TextView header = text(section,
                         displaySize == 0 ? 12 : displaySize == 1 ? 14 : 16);
                 header.setTag("section:" + section);
-                header.setTextColor(0xff9dd7b8);
+                header.setTextColor(inboxAccent(0xff9dd7b8));
                 header.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
                 header.setLetterSpacing(0.01f);
                 header.setPadding(dp(7), dp(13), dp(4), dp(8));
@@ -2349,9 +2403,9 @@ public class MainActivity extends Activity {
             android.graphics.drawable.GradientDrawable modernRow =
                     new android.graphics.drawable.GradientDrawable(
                         android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                        new int[]{pinned ? 0xff1a3e2b : 0xff14271e, 0xff101f19});
+                        new int[]{pinned ? inboxAccent(0xff1a3e2b) : inboxAccent(0xff14271e), inboxAccent(0xff101f19)});
             modernRow.setCornerRadius(dp(14));
-            modernRow.setStroke(dp(1), pinned ? 0xff337f53 : 0xff234333);
+            modernRow.setStroke(dp(1), pinned ? inboxAccent(0xff337f53) : inboxAccent(0xff234333));
             row.setBackground(modernRow);
             TextView avatar = text("", displaySize == 2 ? 26 : 23);
             avatar.setGravity(android.view.Gravity.CENTER);
@@ -2369,7 +2423,7 @@ public class MainActivity extends Activity {
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             TextView snippet = text(preview,
                     displaySize == 0 ? 14 : displaySize == 1 ? 16 : 18);
-            snippet.setTextColor(0xffa8c2b1);
+            snippet.setTextColor(inboxAccent(0xffa8c2b1));
             snippet.setSingleLine(true);
             snippet.setEllipsize(android.text.TextUtils.TruncateAt.END);
             if (unread) {
@@ -2381,7 +2435,7 @@ public class MainActivity extends Activity {
             nameLine.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
             if (pinned) {
                 TextView pinMarker = text("◆", 12);
-                pinMarker.setTextColor(0xff48d58b);
+                pinMarker.setTextColor(inboxAccent(0xff48d58b));
                 pinMarker.setContentDescription("Pinned");
                 nameLine.addView(pinMarker);
             }
@@ -2395,12 +2449,12 @@ public class MainActivity extends Activity {
             metadata.setOrientation(LinearLayout.VERTICAL);
             TextView time = text(when,
                     displaySize == 0 ? 11 : displaySize == 1 ? 12 : 14);
-            time.setTextColor(unread ? 0xff52de9b : 0xffa7c6b4);
+            time.setTextColor(unread ? inboxAccent(0xff52de9b) : inboxAccent(0xffa7c6b4));
             time.setGravity(android.view.Gravity.END);
             metadata.addView(time);
             if (unread) {
                 TextView unreadMarker = text("●", 20);
-                unreadMarker.setTextColor(0xff24d97c);
+                unreadMarker.setTextColor(inboxAccent(0xff24d97c));
                 unreadMarker.setContentDescription("Unread message");
                 unreadMarker.setGravity(android.view.Gravity.CENTER);
                 LinearLayout.LayoutParams markerLp =
