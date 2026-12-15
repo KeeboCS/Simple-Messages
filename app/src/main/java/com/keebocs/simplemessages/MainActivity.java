@@ -879,8 +879,8 @@ public class MainActivity extends Activity {
         simSelector.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         simSelector.setPopupBackgroundDrawable(
                 new android.graphics.drawable.ColorDrawable(0xff1c2939));
-        simSelector.setDropDownWidth(dp(280));
-        LinearLayout.LayoutParams simLp = new LinearLayout.LayoutParams(0, dp(46), 1);
+        simSelector.setDropDownWidth(android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+        LinearLayout.LayoutParams simLp = new LinearLayout.LayoutParams(0, dp(60), 1);
         simLp.leftMargin = dp(12);
         simControlRow.addView(simSelector, simLp);
         page.addView(simControlRow);
@@ -1084,8 +1084,8 @@ public class MainActivity extends Activity {
             line.setPadding(dp(2), dp(4), dp(2), dp(4));
             LinearLayout bubble = new LinearLayout(this);
             bubble.setOrientation(LinearLayout.VERTICAL);
-            bubble.setPadding(dp(13), dp(9), dp(13), dp(8));
             bubble.setBackground(new MessageBubbleDrawable(sent ? outgoing : incoming, sent));
+            bubble.setPadding(dp(16), dp(12), dp(16), dp(18));
             TextView messageText = text(content, chatSize);
             messageText.setTextColor(0xfff5f7fa);
             messageText.setTypeface(messageFace,
@@ -1093,7 +1093,9 @@ public class MainActivity extends Activity {
             // Link detection is deferred to avoid expensive link scanning on every message.
             messageText.setAutoLinkMask(0);
             int maxWidth = (int)(getResources().getDisplayMetrics().widthPixels * 0.78f);
-            messageText.setMaxWidth(Math.min(maxWidth, dp(320)) - dp(26));
+            messageText.setMaxWidth(Math.min(maxWidth, dp(320)) - dp(32));
+            messageText.setIncludeFontPadding(true);
+            messageText.setLineSpacing(dp(2), 1f);
             bubble.addView(messageText);
             String receiptKey = "receipt_" + normalizeConversationAddress(item[0])
                     + "_" + Integer.toHexString(content.hashCode());
@@ -1105,7 +1107,9 @@ public class MainActivity extends Activity {
             time.setTextColor(sent && receiptState >= 2 ? 0xff7dd3fc :
                     sent ? 0xffe6efff : 0xffc6d0d9);
             time.setGravity(android.view.Gravity.END);
-            bubble.addView(time);
+            LinearLayout.LayoutParams timeLp = new LinearLayout.LayoutParams(-1, -2);
+            timeLp.topMargin = dp(5);
+            bubble.addView(time, timeLp);
             line.addView(bubble, new LinearLayout.LayoutParams(-2, -2));
             target.addView(line, new LinearLayout.LayoutParams(-1, -2));
         }
@@ -1198,8 +1202,8 @@ public class MainActivity extends Activity {
                     String digits = item == null || !simPrefs().getBoolean("show_last_four", true)
                             ? "" : "  " + lastFourForSim(item);
                     int slot = item == null ? 0 : Math.max(0, item.getSimSlotIndex());
-                    TextView selected = text("●  " + title + digits + "  ▾", 14);
-                    selected.setSingleLine(true);
+                    TextView selected = text("●  " + title + "  ▾" + (digits.trim().isEmpty() ? "" : "\n" + digits.trim()), 14);
+                    selected.setMaxLines(2);
                     selected.setEllipsize(android.text.TextUtils.TruncateAt.END);
                     selected.setGravity(android.view.Gravity.CENTER_VERTICAL);
                     selected.setTextColor(0xfff5f8ff);
@@ -1208,7 +1212,7 @@ public class MainActivity extends Activity {
                     styled.setSpan(new android.text.style.ForegroundColorSpan(simAccentColor(slot)),
                             0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                     selected.setText(styled);
-                    selected.setPadding(dp(12), 0, dp(8), 0);
+                    selected.setPadding(dp(12), dp(5), dp(8), dp(5));
                     android.graphics.drawable.GradientDrawable bg =
                             new android.graphics.drawable.GradientDrawable();
                     bg.setCornerRadius(dp(16));
