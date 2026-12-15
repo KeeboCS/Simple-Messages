@@ -1168,9 +1168,12 @@ public class MainActivity extends Activity {
             simSelector.setAdapter(new ArrayAdapter<>(this,
                     android.R.layout.simple_spinner_dropdown_item,
                     new String[] {"Allow phone permission"}));
-            if (simControlRow != null) simControlRow.setVisibility(View.GONE);
+            if (simControlRow != null) simControlRow.setVisibility(View.VISIBLE);
+            simSelector.setVisibility(View.VISIBLE);
+            simSelector.setOnTouchListener((v,event) -> { if (event.getAction() == android.view.MotionEvent.ACTION_UP) requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, 104); return true; });
             return;
         }
+        simSelector.setOnTouchListener(null);
         try {
             SubscriptionManager manager = getSystemService(SubscriptionManager.class);
             activeSims = new java.util.ArrayList<>();
@@ -1201,11 +1204,12 @@ public class MainActivity extends Activity {
                             shape.lineTo(x-dp(13), y+dp(17)); shape.close();
                             p.setColor(accent); p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(dp(2)); c.drawPath(shape,p);
                             p.setStyle(android.graphics.Paint.Style.FILL); p.setTextAlign(android.graphics.Paint.Align.CENTER);
-                            p.setTextSize(dp(15)); c.drawText(String.valueOf(slot+1),x,y+dp(5),p);
+                            p.setTextSize(dp(15)); c.drawText(item == null ? "?" : String.valueOf(slot+1),x,y+dp(5),p);
                             if(data){p.setColor(0xffffffff);p.setTextSize(dp(10));c.drawText("↕",x+dp(18),y-dp(10),p);}
                         }
                     };
-                    selected.setContentDescription(item == null ? "Select SIM" : simDisplayName(item) + (data ? ", mobile data SIM" : ""));
+                    selected.setLayoutParams(new android.widget.AbsListView.LayoutParams(dp(48), dp(48)));
+                    selected.setContentDescription(item == null ? "No active SIM detected" : simDisplayName(item) + (data ? ", mobile data SIM" : ""));
                     return selected;
                 }
                 public View getDropDownView(int position, View recycled, android.view.ViewGroup parent) {
@@ -1239,10 +1243,8 @@ public class MainActivity extends Activity {
                 }
             };
             simSelector.setAdapter(adapter);
-            boolean multipleSims = activeSims.size() > 1;
-            simSelector.setVisibility(multipleSims ? View.VISIBLE : View.GONE);
-            if (simControlRow != null)
-                simControlRow.setVisibility(multipleSims ? View.VISIBLE : View.GONE);
+            simSelector.setVisibility(View.VISIBLE);
+            if (simControlRow != null) simControlRow.setVisibility(View.VISIBLE);
             int savedSubId = getPreferences(MODE_PRIVATE).getInt("sms_sub_id", SmsManager.getDefaultSmsSubscriptionId());
             for (int i = 0; i < activeSims.size(); i++) {
                 if (activeSims.get(i).getSubscriptionId() == savedSubId) {
