@@ -19,6 +19,7 @@ public class SmsDeliverReceiver extends BroadcastReceiver {
   values.put(Telephony.Sms.ADDRESS, address);
   values.put(Telephony.Sms.BODY, body.toString());
   values.put(Telephony.Sms.DATE, System.currentTimeMillis());
+  values.put(Telephony.Sms.DATE_SENT, parts[0].getTimestampMillis());
   values.put(Telephony.Sms.READ, 0);
   values.put(Telephony.Sms.TYPE, Telephony.Sms.MESSAGE_TYPE_INBOX);
   context.getContentResolver().insert(Telephony.Sms.Inbox.CONTENT_URI, values);
