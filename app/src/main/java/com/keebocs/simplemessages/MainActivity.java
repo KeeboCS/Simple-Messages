@@ -1956,9 +1956,11 @@ public class MainActivity extends Activity {
         body.setTextSize(size);
         body.setTypeface(face, style);
         if (rootLayout != null)
-            rootLayout.setBackgroundColor("chat".equals(visibleScreen) ? 0xff101820 :
+            rootLayout.setBackgroundColor("chat".equals(visibleScreen) ? 0xff000000 :
                     (dark ? 0xff121212 : 0xfffafafa));
-        if (messageScroll != null) messageScroll.setBackgroundColor(dark ? 0xff101820 : 0xffeef2f7);
+        if (messageScroll != null) messageScroll.setBackgroundColor(dark ? 0xff000000 : 0xffeef2f7);
+        // Keep the chat frame black; optional wallpapers belong inside the message area.
+        if ("chat".equals(visibleScreen)) return;
         try {
             java.io.File photo = new java.io.File(getFilesDir(), "message_background");
             if (photo.exists()) {
