@@ -875,7 +875,7 @@ public class MainActivity extends Activity {
         composerRow.addView(attach, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
         body = new EditText(this);
-        body.setHint("Text message");
+        body.setHint("Text message · SMS");
         body.setSingleLine(false);
         body.setMinLines(1);
         body.setMaxLines(8);
@@ -2000,8 +2000,7 @@ public class MainActivity extends Activity {
         if (request == PICK_MMS_IMAGE) {
             if (result == RESULT_OK && data != null && data.getData() != null) {
                 pendingMmsImage = data.getData();
-                Toast.makeText(this,"Picture attached. Tap Send to open the MMS composer.",Toast.LENGTH_LONG).show();
-                if (body != null) body.setHint("Add a caption (optional)");
+                showMmsPreview();
             }
             return;
         }
@@ -2447,6 +2446,42 @@ public class MainActivity extends Activity {
 
     private static final int PICK_MMS_IMAGE = 7103;
     private Uri pendingMmsImage = null;
+
+    private void showMmsPreview() {
+        if (pendingMmsImage == null) return;
+        ImageView preview = new ImageView(this);
+        preview.setAdjustViewBounds(true);
+        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        preview.setMaxHeight(dp(280));
+        try {
+            if (Build.VERSION.SDK_INT >= 28) {
+                android.graphics.ImageDecoder.Source source = android.graphics.ImageDecoder.createSource(getContentResolver(), pendingMmsImage);
+                preview.setImageBitmap(android.graphics.ImageDecoder.decodeBitmap(source, (decoder, info, src) -> {
+                    int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+                    float scale = Math.min(1f, 720f / Math.max(w,h));
+                    decoder.setTargetSize(Math.max(1, (int)(w*scale)), Math.max(1, (int)(h*scale)));
+                }));
+            } else preview.setImageURI(pendingMmsImage);
+        } catch (Exception e) {
+            pendingMmsImage = null;
+            Toast.makeText(this, "Unable to preview picture", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Picture message · MMS")
+                .setView(preview)
+                .setPositiveButton("Attach", (d, w) -> {
+                    if (body != null) body.setHint("Multimedia message · MMS");
+                })
+                .setNegativeButton("Remove", (d, w) -> {
+                    pendingMmsImage = null;
+                    if (body != null) body.setHint("Text message · SMS");
+                }).create();
+        dialog.setOnCancelListener(d -> {
+            pendingMmsImage = null;
+            if (body != null) body.setHint("Text message · SMS");
+        });
+        dialog.show();
+    }
 
     private void chooseMmsImage() {
         Intent pick = new Intent(Intent.ACTION_GET_CONTENT);
