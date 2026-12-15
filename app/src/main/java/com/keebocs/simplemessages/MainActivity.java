@@ -217,14 +217,14 @@ public class MainActivity extends Activity {
                 new android.graphics.drawable.GradientDrawable(
                     android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                     new int[]{0xff081611, 0xff10271d, 0xff0b1915});
-        page.setBackground(modernHomeBackground);
+        page.setBackgroundColor(0xff000000);
         status.setTextColor(0xffb5d0c1);
         boolean dark = true;
         int displaySize = conversationDisplaySize();
         int primary = 0xfff6f8ff;
         int secondary = 0xffa4c4b2;
-        getWindow().setStatusBarColor(0xff081611);
-        getWindow().setNavigationBarColor(0xff081611);
+        getWindow().setStatusBarColor(0xff000000);
+        getWindow().setNavigationBarColor(0xff000000);
         if (Build.VERSION.SDK_INT >= 30) {
             android.view.WindowInsetsController controller =
                     getWindow().getDecorView().getWindowInsetsController();
@@ -410,7 +410,7 @@ public class MainActivity extends Activity {
         LinearLayout bottom = new LinearLayout(this);
         bottom.setGravity(android.view.Gravity.CENTER_VERTICAL);
         bottom.setPadding(0, dp(7), 0, dp(3));
-        bottom.setBackgroundColor("Messages".equals(current) ? 0xff0b1915 : (dark ? 0xff101820 : 0xfff4f6fa));
+        bottom.setBackgroundColor(0xff000000);
         addBottomTab(bottom, "Messages", "▤", () -> showHomeScreen(), "Messages".equals(current));
         addBottomTab(bottom, "Contacts", "♙", () -> showContactsScreen(), "Contacts".equals(current));
         addBottomTab(bottom, "Settings", "⚙", () -> showSettings(), "Settings".equals(current));
@@ -435,7 +435,7 @@ public class MainActivity extends Activity {
         name.setGravity(android.view.Gravity.CENTER);
         int color = selected ? 0xff35d78e :
                 ("messages".equals(visibleScreen) ? 0xffb8cdbc :
-                (isDarkMode() ? 0xffaeb9c7 : 0xff667085));
+                0xffaeb9c7);
         icon.setColorFilter(color);
         name.setTextColor(color);
         name.setTypeface(android.graphics.Typeface.DEFAULT,
@@ -865,27 +865,6 @@ public class MainActivity extends Activity {
         chatScroll.addView(messages, new ScrollView.LayoutParams(-1, -2));
         page.addView(chatScroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        // Dual-SIM choice has its own compact row, so it never squeezes the text field.
-        simControlRow = new LinearLayout(this);
-        simControlRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        simControlRow.setPadding(dp(12), dp(4), dp(12), dp(4));
-        simControlRow.setBackgroundColor(0xff000000);
-        TextView simLabel = text("Send using", 12);
-        simLabel.setTextColor(0xffaebdd1);
-        simControlRow.addView(simLabel);
-        simSelector = new Spinner(this, Spinner.MODE_DROPDOWN);
-        simSelector.setMinimumWidth(dp(96));
-        // Remove the Android theme's white spinner rectangle and popup.
-        simSelector.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-        simSelector.setPopupBackgroundDrawable(
-                new android.graphics.drawable.ColorDrawable(0xff1c2939));
-        simSelector.setDropDownWidth(android.view.ViewGroup.LayoutParams.MATCH_PARENT);
-        LinearLayout.LayoutParams simLp = new LinearLayout.LayoutParams(0, dp(60), 1);
-        simLp.leftMargin = dp(12);
-        simControlRow.addView(simSelector, simLp);
-        page.addView(simControlRow);
-        refreshSimChoices();
-
         LinearLayout composerRow = new LinearLayout(this);
         composerRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
         composerRow.setPadding(0, dp(8), 0, dp(5));
@@ -923,6 +902,16 @@ public class MainActivity extends Activity {
         inputLp.leftMargin = dp(8);
         composerRow.addView(body, inputLp);
 
+        simControlRow = new LinearLayout(this);
+        simControlRow.setGravity(android.view.Gravity.CENTER);
+        simSelector = new Spinner(this, Spinner.MODE_DROPDOWN);
+        simSelector.setBackgroundColor(0xff000000);
+        simSelector.setPopupBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xff000000));
+        simSelector.setDropDownWidth(dp(250));
+        simSelector.setContentDescription("Choose SMS SIM");
+        simControlRow.addView(simSelector, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        composerRow.addView(simControlRow, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        refreshSimChoices();
         TextView send = text("➤", 23);
         send.setTextColor(0xffffffff);
         send.setGravity(android.view.Gravity.CENTER);
@@ -1198,27 +1187,25 @@ public class MainActivity extends Activity {
                 }
                 public View getView(int position, View recycled, android.view.ViewGroup parent) {
                     SubscriptionInfo item = activeSims.isEmpty() ? null : activeSims.get(position);
-                    String title = item == null ? "Select SIM" : simDisplayName(item);
-                    String digits = item == null || !simPrefs().getBoolean("show_last_four", true)
-                            ? "" : "  " + lastFourForSim(item);
                     int slot = item == null ? 0 : Math.max(0, item.getSimSlotIndex());
-                    TextView selected = text("●  " + title + "  ▾" + (digits.trim().isEmpty() ? "" : "\n" + digits.trim()), 14);
-                    selected.setMaxLines(2);
-                    selected.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                    selected.setGravity(android.view.Gravity.CENTER_VERTICAL);
-                    selected.setTextColor(0xfff5f8ff);
-                    android.text.SpannableString styled =
-                            new android.text.SpannableString(selected.getText());
-                    styled.setSpan(new android.text.style.ForegroundColorSpan(simAccentColor(slot)),
-                            0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                    selected.setText(styled);
-                    selected.setPadding(dp(12), dp(5), dp(8), dp(5));
-                    android.graphics.drawable.GradientDrawable bg =
-                            new android.graphics.drawable.GradientDrawable();
-                    bg.setCornerRadius(dp(16));
-                    bg.setColor(0xff273a50);
-                    bg.setStroke(dp(1), 0xff3b536f);
-                    selected.setBackground(bg);
+                    final int accent = simAccentColor(slot);
+                    final boolean data = item != null && item.getSubscriptionId() == SubscriptionManager.getDefaultDataSubscriptionId();
+                    View selected = new View(MainActivity.this) {
+                        final android.graphics.Paint p = new android.graphics.Paint(3);
+                        @Override protected void onDraw(android.graphics.Canvas c) {
+                            super.onDraw(c);
+                            float x = getWidth()/2f, y = getHeight()/2f;
+                            android.graphics.Path shape = new android.graphics.Path();
+                            shape.moveTo(x-dp(13), y-dp(17)); shape.lineTo(x+dp(5), y-dp(17));
+                            shape.lineTo(x+dp(13), y-dp(9)); shape.lineTo(x+dp(13), y+dp(17));
+                            shape.lineTo(x-dp(13), y+dp(17)); shape.close();
+                            p.setColor(accent); p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(dp(2)); c.drawPath(shape,p);
+                            p.setStyle(android.graphics.Paint.Style.FILL); p.setTextAlign(android.graphics.Paint.Align.CENTER);
+                            p.setTextSize(dp(15)); c.drawText(String.valueOf(slot+1),x,y+dp(5),p);
+                            if(data){p.setColor(0xffffffff);p.setTextSize(dp(10));c.drawText("↕",x+dp(18),y-dp(10),p);}
+                        }
+                    };
+                    selected.setContentDescription(item == null ? "Select SIM" : simDisplayName(item) + (data ? ", mobile data SIM" : ""));
                     return selected;
                 }
                 public View getDropDownView(int position, View recycled, android.view.ViewGroup parent) {
@@ -1227,7 +1214,7 @@ public class MainActivity extends Activity {
                     LinearLayout row = new LinearLayout(MainActivity.this);
                     row.setGravity(android.view.Gravity.CENTER_VERTICAL);
                     row.setPadding(dp(14), dp(11), dp(14), dp(11));
-                    row.setBackgroundColor(0xff1c2939);
+                    row.setBackgroundColor(0xff000000);
                     TextView indicator = text("●", 19);
                     indicator.setTextColor(simAccentColor(slot));
                     row.addView(indicator, new LinearLayout.LayoutParams(dp(28), -2));
@@ -1240,7 +1227,7 @@ public class MainActivity extends Activity {
                             android.graphics.Typeface.BOLD);
                     descriptions.addView(title);
                     if (item != null) {
-                        String secondary = "SIM " + (slot + 1);
+                        String secondary = "SIM " + (slot + 1) + (item.getSubscriptionId() == SubscriptionManager.getDefaultDataSubscriptionId() ? " · ↕ Mobile data" : "");
                         if (simPrefs().getBoolean("show_last_four", true))
                             secondary += " · " + lastFourForSim(item);
                         TextView detail = text(secondary, 12);
