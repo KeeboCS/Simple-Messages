@@ -1122,7 +1122,7 @@ public class MainActivity extends Activity {
         return "SIM " + (slot + 1);
     }
     private int simAccentColor(int slot) {
-        int fallback = slot == 1 ? 0xff0d9488 : 0xff2864e8;
+        int fallback = slot == 1 ? 0xff16a34a : 0xff2864e8;
         return simPrefs().getInt(simPrefKey("color", slot), fallback);
     }
     private String lastFourForSim(SubscriptionInfo info) {
@@ -1197,7 +1197,7 @@ public class MainActivity extends Activity {
                         final android.graphics.Paint p = new android.graphics.Paint(3);
                         @Override protected void onDraw(android.graphics.Canvas c) {
                             super.onDraw(c);
-                            float x = getWidth()/2f, y = getHeight()/2f - dp(5);
+                            float x = getWidth()/2f, y = getHeight()/2f - dp(6);
                             android.graphics.Path shape = new android.graphics.Path();
                             shape.moveTo(x-dp(13), y-dp(17)); shape.lineTo(x+dp(5), y-dp(17));
                             shape.lineTo(x+dp(13), y-dp(9)); shape.lineTo(x+dp(13), y+dp(17));
@@ -1205,11 +1205,11 @@ public class MainActivity extends Activity {
                             p.setColor(accent); p.setStyle(android.graphics.Paint.Style.FILL); c.drawPath(shape,p);
                             p.setStyle(android.graphics.Paint.Style.FILL); p.setTextAlign(android.graphics.Paint.Align.CENTER);
                             p.setColor(0xffffffff); p.setTextSize(dp(15)); c.drawText(item == null ? "?" : String.valueOf(slot+1),x,y+dp(5),p);
-                            if (item != null) { String last = lastFourForSim(item).replace("•", ""); if (last.isEmpty() && simPrefs().getBoolean("show_last_four", true)) last = "••••"; p.setColor(0xffffffff); p.setTextSize(dp(9)); c.drawText(last,x,y+dp(27),p); }
+                            if (item != null) { String last = lastFourForSim(item).replace("•", ""); if (last.isEmpty() && simPrefs().getBoolean("show_last_four", true)) last = "••••"; p.setColor(0xffffffff); p.setTextSize(dp(9)); c.drawText(last,x,getHeight()-dp(2),p); }
                             if(data){p.setColor(0xffffffff);p.setTextSize(dp(10));c.drawText("↕",x+dp(18),y-dp(10),p);}
                         }
                     };
-                    selected.setLayoutParams(new android.widget.AbsListView.LayoutParams(dp(48), dp(48)));
+                    selected.setLayoutParams(new android.view.ViewGroup.LayoutParams(dp(48), dp(48)));
                     selected.setContentDescription(item == null ? "No active SIM detected" : simDisplayName(item) + (data ? ", mobile data SIM" : ""));
                     return selected;
                 }
